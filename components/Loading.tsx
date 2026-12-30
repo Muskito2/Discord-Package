@@ -410,7 +410,7 @@ export default function Loading({ skeleton }: any): ReactElement<any> {
               <span className="ssc ">
                 <div className="ssc-line  w-text-2 rounded-lg"></div>
               </span>
-              <div className="flex grow rounded-sm overflow-y-auto overflow-x-hidden h-[700px]">
+              <div className="flex grow rounded-xs overflow-y-auto overflow-x-hidden h-[700px]">
                 <div className="flex flex-col w-full px-1 pb-4 lg:px-3 md:px-3 lg:pt-0 md:pt-0 pt-2">
                   {" "}
                   <div>
@@ -738,7 +738,7 @@ export default function Loading({ skeleton }: any): ReactElement<any> {
               <span className="ssc ">
                 <div className="ssc-line w-text-2 rounded-lg"></div>
               </span>
-              <div className="flex grow rounded-sm overflow-y-auto overflow-x-hidden h-[700px]">
+              <div className="flex grow rounded-xs overflow-y-auto overflow-x-hidden h-[700px]">
                 <div className="flex flex-col w-full px-3 pb-4 lg:px-3 md:px-3 lg:pt-0 md:pt-0 pt-2">
                   {" "}
                   <div>

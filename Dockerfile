@@ -1,38 +1,20 @@
-# Install dependencies only when needed
-FROM node:20-alpine AS deps
-
-RUN apk add --no-cache libc6-compat
+FROM node:24-bookworm-slim AS builder
 WORKDIR /app
-COPY package*.json ./
-RUN npm install -g pnpm && pnpm install
 
-# Rebuild source code only when needed
-FROM node:20 AS builder
-WORKDIR /app
-COPY --from=deps /app/node_modules ./node_modules
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
+RUN npm install -g "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1].split('+')[0]")" \
+    && pnpm install --frozen-lockfile
+
 COPY . .
+RUN pnpm build
 
-RUN npm install -g pnpm && pnpm build
-
-# Production image, copy all the files and run next
-FROM node:20 AS runner
+FROM node:24-bookworm-slim AS runner
+ENV NODE_ENV=production
 WORKDIR /app
 
-ENV NODE_ENV production
+RUN npm install -g serve@14
+COPY --from=builder /app/out ./out
 
-RUN addgroup --system --gid 1001 nodejs
-RUN adduser --system --uid 1001 nextjs
-
-COPY --from=builder /app/next.config.js ./
-COPY --from=builder /app/public ./public
-COPY --from=builder /app/package.json ./package.json
-
-COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
-COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
-
-USER nextjs
+USER node
 EXPOSE 3000
-ENV PORT 3000
-
-
-CMD [ "node", "server.js" ]
+CMD ["serve", "--listen", "3000", "out"]

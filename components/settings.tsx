@@ -128,7 +128,7 @@ export default function Settings(): ReactElement<any> {
                         {({ open }) => (
                           <>
                             <div className="mt-1 relative">
-                              <Listbox.Button className="relative w-full cursor-pointer bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-sm pl-3 pr-10 py-2 text-left sm:text-sm">
+                              <Listbox.Button className="relative w-full cursor-pointer bg-white dark:bg-gray-800 border border-gray-300 dark:border-gray-600 rounded-md shadow-xs pl-3 pr-10 py-2 text-left sm:text-sm">
                                 <span className="flex items-center">
                                   <Image
                                     unoptimized={true}
@@ -136,7 +136,7 @@ export default function Settings(): ReactElement<any> {
                                     width={20}
                                     src={selected.avatar}
                                     alt=""
-                                    className="flex-shrink-0 h-6 w-6 rounded-full"
+                                    className="shrink-0 h-6 w-6 rounded-full"
                                     style={{
                                       maxWidth: "100%",
                                       height: "auto"
@@ -161,7 +161,7 @@ export default function Settings(): ReactElement<any> {
                                 leaveFrom="opacity-100"
                                 leaveTo="opacity-0"
                               >
-                                <Listbox.Options className="bg-white dark:bg-gray-800 absolute mt-1 max-h-60 w-full overflow-auto rounded-md py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm ">
+                                <Listbox.Options className="bg-white dark:bg-gray-800 absolute mt-1 max-h-60 w-full overflow-auto rounded-md py-1 text-base shadow-lg ring-1 ring-black/5 focus:outline-hidden sm:text-sm ">
                                   {countries.map((country) => (
                                     <Listbox.Option
                                       key={country.id}
@@ -184,7 +184,7 @@ export default function Settings(): ReactElement<any> {
                                               width={20}
                                               src={country.avatar}
                                               alt=""
-                                              className="flex-shrink-0 h-6 w-6 rounded-full"
+                                              className="shrink-0 h-6 w-6 rounded-full"
                                               style={{
                                                 maxWidth: "100%",
                                                 height: "auto"
@@ -254,15 +254,23 @@ export default function Settings(): ReactElement<any> {
       animation="scale"
       className="shadow-xl"
     >
-      <svg
+      <button
+        type="button"
+        className="dashboard-action dashboard-action-secondary"
+        aria-label="Settings"
         onClick={() => setSettings(true)}
-        xmlns="http://www.w3.org/2000/svg"
-        height="40"
-        width="40"
-        className="dark:fill-white ml-2 cursor-pointer"
       >
-        <path d="m16.083 36.375-.791-5.167q-.375-.125-1.167-.583-.792-.458-1.708-1.042l-4.834 2.125-4-6.958L8 21.5q-.083-.333-.104-.708-.021-.375-.021-.792 0-.333.021-.75T8 18.417l-4.417-3.209 4-6.916 4.875 2.166Q13 10 13.771 9.542q.771-.459 1.521-.709l.791-5.25h7.834l.791 5.209q.709.25 1.48.687.77.438 1.354.979l4.916-2.166 3.959 6.916-4.459 3.209q.042.375.063.771.021.395.021.812 0 .417-.021.812-.021.396-.063.73l4.417 3.208-3.958 6.958-4.875-2.166q-.542.458-1.271.896-.729.437-1.563.77l-.791 5.167Zm3.875-10.958q2.25 0 3.834-1.584Q25.375 22.25 25.375 20t-1.583-3.833q-1.584-1.584-3.834-1.584t-3.833 1.584Q14.542 17.75 14.542 20t1.583 3.833q1.583 1.584 3.833 1.584Z" />
-      </svg>
+        <svg
+          aria-hidden="true"
+          xmlns="http://www.w3.org/2000/svg"
+          width="22"
+          height="22"
+          viewBox="0 0 40 40"
+          fill="currentColor"
+        >
+          <path d="m16.083 36.375-.791-5.167q-.375-.125-1.167-.583-.792-.458-1.708-1.042l-4.834 2.125-4-6.958L8 21.5q-.083-.333-.104-.708-.021-.375-.021-.792 0-.333.021-.75T8 18.417l-4.417-3.209 4-6.916 4.875 2.166Q13 10 13.771 9.542q.771-.459 1.521-.709l.791-5.25h7.834l.791 5.209q.709.25 1.48.687.77.438 1.354.979l4.916-2.166 3.959 6.916-4.459 3.209q.042.375.063.771.021.395.021.812 0 .417-.021.812-.021.396-.063.73l4.417 3.208-3.958 6.958-4.875-2.166q-.542.458-1.271.896-.729.437-1.563.77l-.791 5.167Zm3.875-10.958q2.25 0 3.834-1.584Q25.375 22.25 25.375 20t-1.583-3.833q-1.584-1.584-3.834-1.584t-3.833 1.584Q14.542 17.75 14.542 20t1.583 3.833q1.583 1.584 3.833 1.584Z" />
+        </svg>
+      </button>
     </Tippy>
   </>);
 }

@@ -3,9 +3,8 @@
 /* eslint-disable no-unexpected-multiline */
 /* eslint-disable no-mixed-spaces-and-tabs */
 import React from "react";
-import Tippy from "@tippyjs/react";
 import Utils from "./utils";
-import { Unzip, AsyncUnzipInflate } from "fflate";
+import { Unzip, AsyncUnzipInflate, type UnzipFile } from "fflate";
 import { Transition, Dialog, DialogBackdrop } from "@headlessui/react";
 import { ReactElement } from "react";
 import Features from "./json/features.json";
@@ -19,7 +18,6 @@ import moment from "moment";
 import chalk from "chalk";
 import { Line } from "rc-progress";
 import { SnackbarProvider } from "notistack";
-import { motion } from "framer-motion";
 import {
   dataExtractedAtom,
   defaultOptionAtom,
@@ -30,8 +28,8 @@ import { useAtom } from "jotai";
 import dynamic from "next/dynamic";
 import { Suspense } from "react";
 import Link from "next/link";
+import { IconArrowRight, IconLoader2, IconShieldCheck, IconUpload } from "@tabler/icons-react";
 import Loading from "./Loading";
-import { useSnackbar } from "notistack";
 
 interface IObjectKeys {
   [key: string]: any;
@@ -63,14 +61,6 @@ export default function Upload(): ReactElement<any> {
   const [defaultOptions] = useAtom(defaultOptionAtom);
   const [oldSelected, setOldSelected] = useAtom(oldSelectedAtom);
   const [selectedFeatures, setSelectedFeatures] = useAtom(selectedFeaturesAtom);
-  const { enqueueSnackbar } = useSnackbar();
-
-  function hasClass(el: Element, cl: string): boolean {
-    return el.classList
-      ? el.classList.contains(cl)
-      : !!el.className &&
-      !!el.className.match(new RegExp("(?: |^)" + cl + "(?: |$)"));
-  }
 
   React.useEffect(() => {
     async function validateData_(obj: any, data_d: any) {
@@ -134,118 +124,31 @@ export default function Upload(): ReactElement<any> {
     }
   }, [dataExtracted, setSelectedFeatures]);
 
-  React.useEffect(() => {
-    const file = document.getElementById("file");
-    if (file) {
-      file.addEventListener("dragover", handleDragOver);
-      file.addEventListener("drop", handleDrop);
-      file.addEventListener("dragenter", handleDragEnter);
-      file.addEventListener("dragleave", handleDragLeave);
-    }
-
-    return () => {
-      if (file) {
-        file.removeEventListener("dragover", handleDragOver);
-        file.removeEventListener("drop", handleDrop);
-        file.removeEventListener("dragenter", handleDragEnter);
-        file.removeEventListener("dragleave", handleDragLeave);
-      }
-    };
-  });
-
-  const delay = (ms: number) => {
-    return new Promise((resolve) => setTimeout(resolve, ms));
-  };
-
-  const handleDragEnter = (e: any) => {
-    setError(null);
-    e.preventDefault();
-    e.stopPropagation();
-
-    setDragging(true);
-  };
-
-  const handleDragLeave = (e: any) => {
-    setError(null);
-    e.preventDefault();
-    e.stopPropagation();
-
-    setDragging(false);
-  };
-  const handleDragOver = (e: any) => {
-    setError(null);
-    e.preventDefault();
-    e.stopPropagation();
-  };
-
-  const handleDrop = (e: any) => {
-    setError(null);
-    e.preventDefault();
-    e.stopPropagation();
-
-    const files = [e.dataTransfer.files];
-
-    if (files && files.length) {
-      onUpload(files);
-    }
-  };
+  const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
   const [cancel, setCancel] = React.useState<boolean>(false);
   const [showLargeModal, setShowLargeModal] = React.useState<boolean>(false);
 
-  const onUpload = (files: any) => {
+  const onUpload = (files: FileList | null) => {
     if (loading) {
-      const element = document.getElementById("dropzone-label");
-      if (element) {
-        const check = hasClass(element, "animate__animated");
-
-        if (check) {
-          element.classList.remove(
-            "animate__animated",
-            "animate__flash",
-            "animate__headShake"
-          );
-
-          setTimeout(() => {
-            element.classList.add(
-              "animate__animated",
-              "animate__flash",
-              "animate__headShake"
-            );
-          }, 100);
-        } else {
-          element.classList.add(
-            "animate__animated",
-            "animate__flash",
-            "animate__headShake"
-          );
-        }
-        if (!cancel) setCancel(true);
-      }
-
+      setCancel(true);
       return;
     }
+
     setCancel(false);
     setError(null);
     setDragging(false);
 
-    let fileUploaded = files[0];
-    if (!fileUploaded) setError("Please Upload a File");
-    if (!fileUploaded.type) {
-      if (fileUploaded[0] && fileUploaded[0].type) {
-        fileUploaded = fileUploaded[0];
-      } else {
-        setError(null);
-        setDragging(false);
-        return;
-      }
-    }
+    const fileUploaded = files?.[0];
+    if (!fileUploaded) return;
+    const extension = fileUploaded.name.split(".").pop()?.toLowerCase();
     if (
       fileUploaded.type === "application/zip" ||
-      fileUploaded.type === "application/x-zip-compressed"
+      fileUploaded.type === "application/x-zip-compressed" ||
+      (!fileUploaded.type && extension === "zip")
     ) {
       // eslint-disable-next-line
-      async function startUpload() {
+      async function startUpload(fileUploaded: File) {
         const isDebug = localStorage.getItem("debug") === "true";
         const startTime = Date.now();
 
@@ -280,7 +183,7 @@ export default function Upload(): ReactElement<any> {
             `  ${chalk.yellow(`Package registered`)}`
           );
 
-        const files: Array<any> = [];
+        const files: UnzipFile[] = [];
 
         reader.onfile = (f) => {
           return files.push(f);
@@ -327,27 +230,30 @@ export default function Upload(): ReactElement<any> {
           setLoading("Loading Package|||Checking for Valid Package");
         } else await delay(100);
 
-        let validPackage = true;
+        const accountPath = "Account/user.json";
+        const hasRootAccount = files.some((file) => file.name === accountPath);
+        const wrappedAccounts = files.filter((file) =>
+          /^[^/]+\/Account\/user\.json$/.test(file.name)
+        );
 
-        const requiredFiles = [
-          "README.txt",
-          "Account/user.json",
-          "Messages/index.json",
-          "Servers/index.json",
-        ];
-
-        for (const requiredFile of requiredFiles) {
-          if (!files.some((file) => file.name === requiredFile))
-            validPackage = false;
+        if (!hasRootAccount && wrappedAccounts.length === 1) {
+          const folderPrefix = wrappedAccounts[0].name.split("/")[0] + "/";
+          for (const file of files) {
+            if (file.name.startsWith(folderPrefix)) {
+              file.name = file.name.slice(folderPrefix.length);
+            }
+          }
         }
 
-        if (!validPackage) {
+        const archivePaths = new Set(files.map((file) => file.name));
+
+        if (!archivePaths.has(accountPath)) {
           setLoading(null);
-          setError("This package is not a valid package. Please try again.");
+          setError("This ZIP is missing Account/user.json. Include Account in your Discord data request.");
           return;
         }
 
-        async function extractData(files: any, options: any) {
+        async function extractData(files: UnzipFile[], options: any) {
           if (isDebug)
             console.log(
               chalk.bold.blue(`[DEBUG] `) +
@@ -431,7 +337,7 @@ export default function Upload(): ReactElement<any> {
           } else await delay(100);
 
           const userInformationData = JSON.parse(
-            await Utils.readFile("Account/user.json", files)
+            await Utils.readFile(accountPath, files)
           );
           const avatarHashesByUserId = new Map<string, string>();
           if (Array.isArray(userInformationData.relationships)) {
@@ -765,218 +671,914 @@ export default function Upload(): ReactElement<any> {
             setLoading("Loading User Information|||Loaded User Information");
             await delay(2000);
           } else await delay(100);
-          setPercent(25);
-          setLoading("Loading Messages");
-          if (isDebug) {
-            console.log(
-              chalk.bold.blue(`[DEBUG] `) +
-              chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-              `  ${chalk.yellow(
-                `Preparing to load messages [Messages/index.json]`
-              )}`
-            );
-          } else await delay(100);
+          const messagesREGEX = /^Messages\/(c)?([0-9]{16,32})\/channel\.json$/;
+          const channelsIDFILE = files.filter((file) => messagesREGEX.test(file.name));
 
-          setPercent(27);
-          const userMessages = JSON.parse(
-            await Utils.readFile("Messages/index.json", files, { debug: isDebug })
-          );
-          const messagesREGEX = /Messages\/(c)?([0-9]{16,32})\/channel\.json$/;
-          const channelsIDFILE = files.filter((file: any) => {
-            if (file && file?.name) {
-              return messagesREGEX.test(file.name);
-            }
-          });
-
-          if (!channelsIDFILE[0]?.name) {
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Error: channelsIDFILE[0].name. Check array below:`
-                )}`
-              );
-            if (isDebug) console.log(channelsIDFILE);
-            throw new Error("invalid_package_missing_messages");
+          if (archivePaths.has("Messages/index.json") && channelsIDFILE.length > 0) {
+            await extractMessages();
+          } else {
+            data.messagesUnavailable = true;
           }
 
-          const isOldPackage =
-            channelsIDFILE[0].name.match(
-              /Messages\/(c)?([0-9]{16,32})\/channel\.json$/
-            )[1] === undefined;
-
-          const channelsIDs = channelsIDFILE
-            .map((file: any) => {
-              if (file && file?.name) {
-                const match = file.name.match(messagesREGEX);
-                return match ? match[2] : null;
-              }
-              return null;
-            })
-            .filter((id: any) => !!id);
-
-          const channels: Array<any> = [];
-          let messagesRead = 0;
-          const totalMessageFiles = channelsIDs.length * 2; // channel.json + messages per channel
-          let filesReadCount = 0;
-          const reportMessageProgress = (label: string) => {
-            const progressLabel = `${filesReadCount}/${totalMessageFiles} files`;
+          async function extractMessages() {
+            setPercent(25);
+            setLoading("Loading Messages");
             if (isDebug) {
               console.log(
                 chalk.bold.blue(`[DEBUG] `) +
                 chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(`${label} (${progressLabel})`)}`
+                `  ${chalk.yellow(
+                  `Preparing to load messages [Messages/index.json]`
+                )}`
               );
-            } else {
-              setLoading(`Loading Messages|||${progressLabel}`);
+            } else await delay(100);
+
+            setPercent(27);
+            const userMessages = JSON.parse(
+              await Utils.readFile("Messages/index.json", files, { debug: isDebug })
+            );
+
+            const isOldPackage = channelsIDFILE[0].name.match(messagesREGEX)?.[1] === undefined;
+
+            const channelsIDs = channelsIDFILE
+              .map((file: any) => {
+                if (file && file?.name) {
+                  const match = file.name.match(messagesREGEX);
+                  return match ? match[2] : null;
+                }
+                return null;
+              })
+              .filter((id: any) => !!id);
+
+            const channels: Array<any> = [];
+            let messagesRead = 0;
+            const totalMessageFiles = channelsIDs.length * 2; // channel.json + messages per channel
+            let filesReadCount = 0;
+            const reportMessageProgress = (label: string) => {
+              const progressLabel = `${filesReadCount}/${totalMessageFiles} files`;
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(`${label} (${progressLabel})`)}`
+                );
+              } else {
+                setLoading(`Loading Messages|||${progressLabel}`);
+              }
+            };
+
+            if (isDebug) {
+              setLoading("Loading Messages|||Scanning Messages");
+              await delay(600);
+            } else await delay(100);
+
+            setPercent(32);
+
+            if (isDebug)
+              console.log(
+                chalk.bold.blue(`[DEBUG] `) +
+                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                `  ${chalk.yellow(`Started message scan`)}`
+              );
+
+            // Discord Updated their message system in March of 2024
+            // They Replaced .CSV files with normal .JSON files
+
+            let extension = "csv";
+
+            const firstChannelID = channelsIDs[0];
+            const firstChannelMessagesPath = `Messages/${isOldPackage ? "" : "c"
+              }${firstChannelID}/messages.json`;
+
+            const firstChannelMessages = await Utils.readFile(
+              firstChannelMessagesPath,
+              files, { debug: isDebug }
+            );
+
+            if (firstChannelMessages) {
+              extension = "json";
             }
-          };
 
-          if (isDebug) {
-            setLoading("Loading Messages|||Scanning Messages");
-            await delay(600);
-          } else await delay(100);
+            if (isDebug) {
+              console.log(
+                chalk.bold.blue(`[DEBUG] `) +
+                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                `  ${chalk.yellow(`Picked file extension: ${extension}`)}`
+              );
+            }
 
-          setPercent(32);
+            reportMessageProgress("Starting channel reads");
 
-          if (isDebug)
-            console.log(
-              chalk.bold.blue(`[DEBUG] `) +
-              chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-              `  ${chalk.yellow(`Started message scan`)}`
-            );
+            for (const channelID of channelsIDs) {
+              const channelDataPath = `Messages/${isOldPackage ? "" : "c"}${channelID}/channel.json`;
+              const channelMessagesPath = `Messages/${isOldPackage ? "" : "c"}${channelID}/messages.${extension}`;
 
-          // Discord Updated their message system in March of 2024
-          // They Replaced .CSV files with normal .JSON files
+              try {
+                const [rawData, rawMessages] = await Promise.all([
+                  Utils.readFile(channelDataPath, files, { debug: isDebug }),
+                  Utils.readFile(channelMessagesPath, files, { debug: isDebug }),
+                ]);
 
-          let extension = "csv";
+                filesReadCount += 2;
+                reportMessageProgress(`Read ${channelID}`);
+                if (!rawData || !rawMessages) {
+                  continue;
+                }
+                messagesRead++;
 
-          const firstChannelID = channelsIDs[0];
-          const firstChannelMessagesPath = `Messages/${isOldPackage ? "" : "c"
-            }${firstChannelID}/messages.json`;
+                const data_ = JSON.parse(rawData);
+                const messages =
+                  extension === "csv"
+                    ? Utils.parseCSV(rawMessages)
+                    : Utils.parseJSON(rawMessages, { entryName: channelMessagesPath });
 
-          const firstChannelMessages = await Utils.readFile(
-            firstChannelMessagesPath,
-            files, { debug: isDebug }
-          );
+                if (data_ && data_.id && userMessages?.[data_.id]) {
+                  const name = userMessages[data_.id].replace("#0", "");
+                  const isDM = data_.recipients && data_.recipients.length === 2;
+                  const dmUserID = isDM
+                    ? data_.recipients.find((userID: any): boolean => userID !== userId)
+                    : undefined;
 
-          if (firstChannelMessages) {
-            extension = "json";
-          }
+                  channels.push({
+                    data_,
+                    messages,
+                    name,
+                    isDM,
+                    dmUserID,
+                  });
+                } else {
+                  if (isDebug) {
+                    console.log(
+                      chalk.bold.blue(`[DEBUG] `) +
+                      chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                      `  ${chalk.yellow(`Error: Unknown Instance Found`)}`
+                    );
+                    console.log(data_, userMessages?.[data_?.id]);
+                  }
 
-          if (isDebug) {
-            console.log(
-              chalk.bold.blue(`[DEBUG] `) +
-              chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-              `  ${chalk.yellow(`Picked file extension: ${extension}`)}`
-            );
-          }
+                  const name = "Unknown";
+                  const isDM = false;
+                  const dmUserID = "unknown";
 
-          reportMessageProgress("Starting channel reads");
-
-          for (const channelID of channelsIDs) {
-            const channelDataPath = `Messages/${isOldPackage ? "" : "c"}${channelID}/channel.json`;
-            const channelMessagesPath = `Messages/${isOldPackage ? "" : "c"}${channelID}/messages.${extension}`;
-
-            try {
-              const [rawData, rawMessages] = await Promise.all([
-                Utils.readFile(channelDataPath, files, { debug: isDebug }),
-                Utils.readFile(channelMessagesPath, files, { debug: isDebug }),
-              ]);
-
-              filesReadCount += 2;
-              reportMessageProgress(`Read ${channelID}`);
-              if (!rawData || !rawMessages) {
+                  channels.push({
+                    data_,
+                    messages,
+                    name,
+                    isDM,
+                    dmUserID,
+                  });
+                }
+              } catch (err) {
+                filesReadCount += 2;
+                reportMessageProgress(`Error reading ${channelID}`);
+                if (isDebug) console.error(err);
                 continue;
               }
-              messagesRead++;
+            }
 
-              const data_ = JSON.parse(rawData);
-              const messages =
-                extension === "csv"
-                  ? Utils.parseCSV(rawMessages)
-                  : Utils.parseJSON(rawMessages, { entryName: channelMessagesPath });
+            reportMessageProgress("Finished channel reads");
 
-              if (data_ && data_.id && userMessages?.[data_.id]) {
-                const name = userMessages[data_.id].replace("#0", "");
-                const isDM = data_.recipients && data_.recipients.length === 2;
-                const dmUserID = isDM
-                  ? data_.recipients.find((userID: any): boolean => userID !== userId)
-                  : undefined;
+            if (isDebug) {
+              setLoading("Loading Messages|||Finished Message Scan");
+              await delay(600);
+            } else await delay(100);
 
-                channels.push({
-                  data_,
-                  messages,
-                  name,
-                  isDM,
-                  dmUserID,
+            setPercent(34);
+            if (messagesRead === 0)
+              throw new Error("invalid_package_missing_messages");
+
+            if (isDebug)
+              console.log(
+                chalk.bold.blue(`[DEBUG] `) +
+                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                `  ${chalk.yellow(`Loaded ${messagesRead} message files`)}`
+              );
+
+            setPercent(35);
+            if (isDebug) {
+              await delay(700);
+              console.log(
+                chalk.bold.blue(`[DEBUG] `) +
+                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                `  ${chalk.yellow(
+                  `Preparing to load Channels (Channels, DMs, Groups)`
+                )}`
+              );
+            } else await delay(100);
+
+            // Optimization: Process channels once
+            const analyzeChannel = (channel: any) => {
+              const words = channel.messages
+                .map((message: any) => message.words)
+                .flat()
+                .filter((w: any) => {
+                  const mentionRegex = /^<@!?(\d+)>$/;
+                  const mention_ = mentionRegex.test(w)
+                    ? w.match(mentionRegex)[1]
+                    : null;
+                  return !mention_;
                 });
-              } else {
-                if (isDebug) {
-                  console.log(
-                    chalk.bold.blue(`[DEBUG] `) +
-                    chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                    `  ${chalk.yellow(`Error: Unknown Instance Found`)}`
-                  );
-                  console.log(data_, userMessages?.[data_?.id]);
+
+              let author = "Unknown";
+              if (channel.data_ && channel.data_.guild) {
+                author = `channel: ${channel.name} (guild: ${channel.data_.guild.name})`;
+              } else if (channel.isDM && channel.name.includes("Direct Message with")) {
+                author = `user: ${channel.name.split("Direct Message with")[1].trim()} (id: ${channel.dmUserID})`;
+              }
+
+              const oldestMessages = channel.messages
+                .map((message: any) => {
+                  const msg = {
+                    sentence: message.words.join(" "),
+                    timestamp: message.timestamp,
+                  };
+                  if (author !== "Unknown") (msg as any).author = author;
+                  return msg;
+                })
+                .flat()
+                .sort((a: any, b: any): any => {
+                  const date1: any = new Date(a.timestamp);
+                  const date2: any = new Date(b.timestamp);
+                  return date1 - date2;
+                })
+                .slice(0, 100);
+
+              const topEmojisANDcustom = channel.messages
+                .map((message: any) => {
+                  const emojis = Utils.getEmojiCount(message.words);
+                  const customEmojis = Utils.getCustomEmojiCount(message.words);
+
+                  return {
+                    emojis: emojis && Object.keys(emojis).length ? emojis : null,
+                    customEmojis: customEmojis && customEmojis.length ? customEmojis : null,
+                  };
+                })
+                .flat();
+
+              const topEmojis_ = topEmojisANDcustom
+                .flat()
+                .filter((w: any) => w.emojis)
+                .map((w: any) => w.emojis)
+                .flat();
+
+              const topEmojisMap: any = {};
+              topEmojis_.forEach((key: any) => {
+                if (topEmojisMap[key.emoji]) {
+                  topEmojisMap[key.emoji]++;
+                } else {
+                  topEmojisMap[key.emoji] = 1;
                 }
+              });
+              const topEmojis = Object.keys(topEmojisMap).map((emoji) => ({
+                emoji,
+                count: topEmojisMap[emoji],
+              }));
 
-                const name = "Unknown";
-                const isDM = false;
-                const dmUserID = "unknown";
+              const topCustomEmojis_ = topEmojisANDcustom
+                .flat()
+                .filter((w: any) => w.customEmojis)
+                .map((w: any) => w.customEmojis)
+                .flat();
 
-                channels.push({
-                  data_,
-                  messages,
-                  name,
-                  isDM,
-                  dmUserID,
+              const topCustomEmojisMap: any = {};
+              topCustomEmojis_.forEach((key: any) => {
+                if (topCustomEmojisMap[key.emoji]) {
+                  topCustomEmojisMap[key.emoji]++;
+                } else {
+                  topCustomEmojisMap[key.emoji] = 1;
+                }
+              });
+              const topCustomEmojis = Object.keys(topCustomEmojisMap).map((emoji) => ({
+                emoji,
+                count: topCustomEmojisMap[emoji],
+              }));
+
+              const favoriteWords = Utils.getFavoriteWords(words).slice(0, 1000);
+              const curseWords = Utils.getCursedWords(
+                words.filter((w: any) => w.length < 10 && !/[^\w\s]/g.test(w))
+              );
+              const topCursed = curseWords.slice(0, 1000);
+              const links = Utils.getTopLinks(words);
+              const topLinks = links.slice(0, 1000);
+              const discordLink = Utils.getDiscordLinks(words).slice(0, 1000);
+              const topDiscordLinks = discordLink;
+
+              let characterCount = 0;
+              if (options.messages.characterCount) {
+                channel.messages.forEach((msg: any) => {
+                  characterCount += msg.length || 0;
                 });
               }
-            } catch (err) {
-              filesReadCount += 2;
-              reportMessageProgress(`Error reading ${channelID}`);
-              if (isDebug) console.error(err);
-              continue;
+
+              let attachments: any[] = [];
+              if (options.messages.attachmentCount) {
+                attachments = channel.messages.map((message: any) => {
+                  const regex = /(https?:\/\/.*\.(?:png|jpg|jpeg|gif|mp4|pdf|zip|wmv|mp3|nitf|doc|docx))/gi;
+                  const tenorGIFregex = /https?:\/\/(c\.tenor\.com\/([^ /\n]+)\/([^ /\n]+)\.gif|tenor\.com\/view\/(?:.*-)?([^ /\n]+))/gi;
+
+                  const atts = message.words.filter((word: any) => {
+                    if (tenorGIFregex.test(word)) return true;
+                    return regex.test(word);
+                  });
+
+                  return atts.map((attachment: any) => {
+                    const mtch = regex.test(attachment)
+                      ? attachment.match(regex)[0]
+                      : tenorGIFregex.test(attachment)
+                        ? attachment.match(tenorGIFregex)[0]
+                        : attachment;
+
+                    if (mtch && mtch.length > 25)
+                      return mtch.replace(/[`"|'{}[\]]/g, "");
+                    return mtch;
+                  }).filter((s: any) => s && s.length > 0);
+                }).flat();
+              }
+
+              const mentionCount = {
+                channel: 0,
+                user: 0,
+                role: 0,
+                here: 0,
+                everyone: 0
+              };
+              if (options.messages.mentionCount) {
+                const discordChannelMentionRegex = /<#[0-9]*>/gi;
+                const discordUserMentionRegex = /<@[0-9]*>/gi;
+                const discordRoleMentionRegex = /<@&[0-9]*>/gi;
+
+                channel.messages.forEach((message: any) => {
+                  message.words.forEach((word: any) => {
+                    if (discordChannelMentionRegex.test(word)) mentionCount.channel++;
+                    if (discordUserMentionRegex.test(word)) mentionCount.user++;
+                    if (discordRoleMentionRegex.test(word)) mentionCount.role++;
+                    if (/@here/g.test(word)) mentionCount.here++;
+                    if (/@everyone/g.test(word)) mentionCount.everyone++;
+                  });
+                });
+              }
+
+              return {
+                name: channel.name,
+                messageCount: channel.messages.length,
+                guildName: channel.data_?.guild?.name,
+                favoriteWords: options.other.favoriteWords ? favoriteWords : null,
+                topCursed: options.other.showCurseWords ? topCursed : null,
+                topLinks: options.other.showLinks ? topLinks : null,
+                topDiscordLinks: options.other.showDiscordLinks ? topDiscordLinks : null,
+                oldestMessages: options.other.oldestMessages ? oldestMessages : null,
+                topEmojis: options.other.topEmojis
+                  ? topEmojis.sort((a: any, b: any) => b.count - a.count).slice(0, 1000)
+                  : null,
+                topCustomEmojis: options.other.topCustomEmojis
+                  ? topCustomEmojis.sort((a: any, b: any) => b.count - a.count).slice(0, 1000)
+                  : null,
+
+                // Specific fields
+                channel_id: channel.data_?.id,
+                user_id: channel.dmUserID,
+                user_tag: channel.isDM && channel.name.includes("Direct Message with") ? channel.name.split("Direct Message with")[1].trim() : null,
+                avatar_hash: channel.isDM
+                  ? avatarHashesByUserId.get(channel.dmUserID) || null
+                  : null,
+                recipients: channel.data_?.recipients?.length,
+
+                // Helper flags
+                isDM: channel.isDM,
+                isGroupDM: !channel.data_?.guild && !channel.isDM && channel.data_?.recipients?.length > 1 && !channel.dmUserID,
+                hasGuild: !!(channel.data_ && channel.data_.guild),
+
+                // New fields
+                characterCount,
+                attachments,
+                mentionCount
+              };
+            };
+
+            if (isDebug) {
+              console.log(
+                chalk.bold.blue(`[DEBUG] `) +
+                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                `  ${chalk.yellow(`Analyzing channels...`)}`
+              );
+              setLoading("Loading Messages|||Analyzing Channels");
             }
-          }
 
-          reportMessageProgress("Finished channel reads");
+            // Process all channels once
+            const analyzedChannels = channels.map(analyzeChannel);
 
-          if (isDebug) {
-            setLoading("Loading Messages|||Finished Message Scan");
-            await delay(600);
-          } else await delay(100);
+            if (options.messages.topChannels) {
+              setPercent(38);
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(`Calculating top channels`)}`
+                );
+                setLoading("Loading Messages|||Calculating top Channels");
+              } else await delay(100);
 
-          setPercent(34);
-          if (messagesRead === 0)
-            throw new Error("invalid_package_missing_messages");
+              data.messages.topChannels = analyzedChannels
+                .filter((c) => c.hasGuild)
+                .sort((a, b) => b.messageCount - a.messageCount);
 
-          if (isDebug)
-            console.log(
-              chalk.bold.blue(`[DEBUG] `) +
-              chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-              `  ${chalk.yellow(`Loaded ${messagesRead} message files`)}`
-            );
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.topChannels?.length} channels`
+                  )}`
+                );
+            }
 
-          setPercent(35);
-          if (isDebug) {
-            await delay(700);
-            console.log(
-              chalk.bold.blue(`[DEBUG] `) +
-              chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-              `  ${chalk.yellow(
-                `Preparing to load Channels (Channels, DMs, Groups)`
-              )}`
-            );
-          } else await delay(100);
+            if (options.messages.topDMs) {
+              setPercent(42);
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(`Loading top DMs`)}`
+                );
+                setLoading("Loading Messages|||Calculating top DMs");
+              } else await delay(100);
 
-          // Optimization: Process channels once
-          const analyzeChannel = (channel: any) => {
-            const words = channel.messages
+              data.messages.topDMs = analyzedChannels
+                .filter((c) => c.isDM && c.name.includes("Direct Message with"))
+                .sort((a, b) => b.messageCount - a.messageCount);
+
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(`Loaded ${data?.messages?.topDMs?.length} DMs`)}`
+                );
+            }
+
+            if (options.messages.topGuilds) {
+              setPercent(48);
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(`Loading top Guilds`)}`
+                );
+                setLoading("Loading Messages|||Calculating top Guilds");
+              } else await delay(100);
+
+              const guildsMap = new Map();
+
+              for (const channel of analyzedChannels) {
+                if (channel.hasGuild && channel.guildName) {
+                  if (!guildsMap.has(channel.guildName)) {
+                    guildsMap.set(channel.guildName, {
+                      guildName: channel.guildName,
+                      name: [],
+                      messageCount: 0,
+                      favoriteWordsMap: new Map(),
+                      topEmojisMap: new Map(),
+                      topCustomEmojisMap: new Map(),
+                      topCursedMap: new Map(),
+                      topLinksMap: new Map(),
+                      topDiscordLinksMap: new Map(),
+                      oldestMessages: []
+                    });
+                  }
+
+                  const guild = guildsMap.get(channel.guildName);
+                  guild.name.push(channel.name);
+                  guild.messageCount += channel.messageCount;
+
+                  const aggregateToMap = (sourceArray: any[], targetMap: Map<any, any>, keyName: string) => {
+                    if (!sourceArray) return;
+                    for (const item of sourceArray) {
+                      const key = item[keyName];
+                      const count = item.count;
+                      targetMap.set(key, (targetMap.get(key) || 0) + count);
+                    }
+                  };
+
+                  const aggregations = [
+                    { channelProp: 'favoriteWords', guildMapProp: 'favoriteWordsMap', key: 'word' },
+                    { channelProp: 'topEmojis', guildMapProp: 'topEmojisMap', key: 'emoji' },
+                    { channelProp: 'topCustomEmojis', guildMapProp: 'topCustomEmojisMap', key: 'emoji' },
+                    { channelProp: 'topCursed', guildMapProp: 'topCursedMap', key: 'word' },
+                    { channelProp: 'topLinks', guildMapProp: 'topLinksMap', key: 'word' },
+                    { channelProp: 'topDiscordLinks', guildMapProp: 'topDiscordLinksMap', key: 'word' },
+                  ];
+
+                  for (const agg of aggregations) {
+                    aggregateToMap((channel as any)[agg.channelProp], (guild as any)[agg.guildMapProp], agg.key);
+                  }
+
+                  if (channel.oldestMessages) {
+                    guild.oldestMessages.push(...channel.oldestMessages);
+                  }
+                }
+              }
+
+              data.messages.topGuilds = Array.from(guildsMap.values()).map((guild: any) => {
+                const sortAndSlice = (map: Map<any, any>, keyName: string) => {
+                  return Array.from(map.entries())
+                    .map(([key, count]) => ({ [keyName]: key, count: count as number }))
+                    .sort((a, b) => b.count - a.count)
+                    .slice(0, 100);
+                };
+
+                return {
+                  ...guild,
+                  favoriteWords: sortAndSlice(guild.favoriteWordsMap, 'word'),
+                  topEmojis: sortAndSlice(guild.topEmojisMap, 'emoji'),
+                  topCustomEmojis: sortAndSlice(guild.topCustomEmojisMap, 'emoji'),
+                  topCursed: sortAndSlice(guild.topCursedMap, 'word'),
+                  topLinks: sortAndSlice(guild.topLinksMap, 'word'),
+                  topDiscordLinks: sortAndSlice(guild.topDiscordLinksMap, 'word'),
+                  oldestMessages: guild.oldestMessages
+                    .sort((a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+                    .slice(0, 100)
+                };
+              }).sort((a: any, b: any) => b.messageCount - a.messageCount);
+
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(`Loaded ${data?.messages?.topGuilds?.length} Guilds`)}`
+                );
+            }
+
+            if (options.messages.topGroupDMs) {
+              setPercent(50);
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(`Loading top Group DMs`)}`
+                );
+                setLoading("Loading Messages|||Calculating top Group DMs");
+              } else await delay(100);
+
+              data.messages.topGroupDMs = analyzedChannels
+                .filter((c) => c.isGroupDM)
+                .sort((a, b) => b.messageCount - a.messageCount);
+
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(`Loaded ${data?.messages?.topGroupDMs?.length} Group DMs`)}`
+                );
+            }
+
+
+            if (options.messages.characterCount) {
+              setPercent(52);
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(`Calculating character count & message count`)}`
+                );
+                setLoading("Loading Messages|||Getting your character Count");
+                await delay(700);
+              } else await delay(100);
+
+              let charCount = 0;
+              let msgCount = 0;
+              for (const channel of analyzedChannels) {
+                msgCount += channel.messageCount;
+                charCount += channel.characterCount;
+              }
+
+              data.messages.characterCount = charCount;
+              data.messages.messageCount = msgCount;
+            }
+
+            if (options.messages.oldestMessages) {
+              setPercent(56);
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(
+                    `Calculating your old messages on discord`
+                  )}`
+                );
+                setLoading("Loading Messages|||Getting your oldest messages");
+                await delay(700);
+              } else await delay(100);
+
+              const oldestInTotal = analyzedChannels
+                .filter((c) => c.oldestMessages)
+                .map((c) => c.oldestMessages)
+                .flat()
+                .sort((a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
+
+              data.messages.oldestMessages = oldestInTotal.slice(0, 1000);
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.oldestMessages?.length} oldest messages`
+                  )}`
+                );
+            }
+
+            if (options.messages.attachmentCount) {
+              if (isDebug) {
+                setLoading("Loading Messages|||Getting your attachment Count");
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(`Loading your attachment Count`)}`
+                );
+              } else await delay(100);
+
+              setPercent(58);
+              const oldestInChannel = analyzedChannels
+                .filter((c) => c.attachments)
+                .map((c) => c.attachments)
+                .flat();
+
+              data.messages.attachmentCount = oldestInChannel;
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.attachmentCount?.length} attachments`
+                  )}`
+                );
+            }
+
+            if (options.messages.mentionCount) {
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(`Loading your mention Count`)}`
+                );
+                setLoading("Loading Messages|||Getting your mention Count");
+              } else await delay(100);
+
+              setPercent(62);
+              const top: any = {
+                channel: 0,
+                user: 0,
+                role: 0,
+                here: 0,
+                everyone: 0
+              };
+              for (const channel of analyzedChannels) {
+                if (channel.mentionCount) {
+                  top.channel += channel.mentionCount.channel;
+                  top.user += channel.mentionCount.user;
+                  top.role += channel.mentionCount.role;
+                  top.here += channel.mentionCount.here;
+                  top.everyone += channel.mentionCount.everyone;
+                }
+              }
+
+              data.messages.mentionCount = top;
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(`Loaded mentions`)}`
+                );
+            }
+
+            if (options.messages.topEmojis) {
+              if (isDebug) await delay(700);
+              setPercent(68);
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(`Calculating your top emojis`)}`
+                );
+                setLoading("Loading Messages|||Getting your top emojis");
+              } else await delay(100);
+
+              const oldestInChannel = channels
+                .map((channel) => {
+                  const words = channel.messages
+                    .map((message: any) => {
+                      const emojis = Utils.getEmojiCount(message.words);
+                      const customEmojis = Utils.getCustomEmojiCount(
+                        message.words
+                      );
+
+                      return {
+                        emojis:
+                          emojis && Object.keys(emojis).length ? emojis : null,
+                        customEmojis:
+                          customEmojis && customEmojis.length
+                            ? customEmojis
+                            : null,
+                      };
+                    })
+                    .flat();
+
+                  return words;
+                })
+                .flat();
+
+              const mUsedEmojis = oldestInChannel
+                .filter((w: any) => w.emojis)
+                .map((w: any) => w.emojis)
+                .flat();
+
+              const finalEmojiCount: Array<any> = [];
+              mUsedEmojis.forEach((key: any) => {
+                if (!finalEmojiCount.find((x) => x.emoji === key.emoji)) {
+                  finalEmojiCount.push({
+                    emoji: key.emoji,
+                    count: 1,
+                  });
+                } else {
+                  const index = finalEmojiCount.findIndex(
+                    (x) => x.emoji === key.emoji
+                  );
+                  finalEmojiCount[index].count += 1;
+                }
+              });
+
+              data.messages.topEmojis = finalEmojiCount.sort(
+                (a, b) => b.count - a.count
+              );
+
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.topEmojis?.length} top emojis`
+                  )}`
+                );
+            }
+
+            if (options.messages.topCustomEmojis) {
+              if (isDebug) await delay(700);
+              setPercent(70);
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(`Calculating your top custom emojis`)}`
+                );
+                setLoading("Loading Messages|||Getting your top custom emojis");
+              } else await delay(100);
+
+              const oldestInChannel = channels
+                .map((channel) => {
+                  const words = channel.messages
+                    .map((message: any) => {
+                      const emojis = Utils.getEmojiCount(message.words);
+                      const customEmojis = Utils.getCustomEmojiCount(
+                        message.words
+                      );
+
+                      return {
+                        emojis:
+                          emojis && Object.keys(emojis).length ? emojis : null,
+                        customEmojis:
+                          customEmojis && customEmojis.length
+                            ? customEmojis
+                            : null,
+                      };
+                    })
+                    .flat();
+
+                  return words;
+                })
+                .flat();
+
+              const mUsedCustom = oldestInChannel
+                .filter((w: any) => w.customEmojis)
+                .map((w: any) => w.customEmojis)
+                .flat();
+
+              const finalCustomCount: Array<any> = [];
+              mUsedCustom.forEach((key: any) => {
+                if (!finalCustomCount.find((x) => x.emoji === key.emoji)) {
+                  finalCustomCount.push({
+                    emoji: key.emoji,
+                    count: 1,
+                  });
+                } else {
+                  const index = finalCustomCount.findIndex(
+                    (x) => x.emoji === key.emoji
+                  );
+                  finalCustomCount[index].count += 1;
+                }
+              });
+
+              data.messages.topCustomEmojis = finalCustomCount.sort(
+                (a, b) => b.count - a.count
+              );
+
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.topCustomEmojis?.length} top custom emojis`
+                  )}`
+                );
+            }
+
+            if (options.messages.hoursValues) {
+              setPercent(72);
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(`Calculating your top hours on Discord`)}`
+                );
+              if (isDebug)
+                setLoading(
+                  "Loading Messages|||Calculating your top hours on Discord"
+                );
+
+              /**
+               * @Info Removed moment support for IOS devices because its way too slow.
+               * @author @peterhanania
+               */
+
+              const messagesByHour = Array.from({ length: 24 }, () => 0);
+              const messagesByDay = Array.from({ length: 7 }, () => 0);
+              const messagesByMonth = Array.from({ length: 12 }, () => 0);
+              const messagesByYear: any = {};
+
+              channels.forEach((channel) => {
+                channel.messages.forEach((message: { timestamp: number }) => {
+                  if (!message.timestamp) return;
+
+                  const date = new Date(message.timestamp);
+                  messagesByHour[date.getHours()]++;
+                  messagesByDay[date.getDay()]++;
+                  messagesByMonth[date.getMonth()]++;
+
+                  const year = date.getFullYear();
+                  if (!messagesByYear[year]) messagesByYear[year] = 0;
+                  messagesByYear[year]++;
+                });
+              });
+
+              data.messages.hoursValues = {
+                hourly: messagesByHour,
+                daily: messagesByDay,
+                monthly: messagesByMonth,
+                yearly: Object.values(messagesByYear),
+              };
+
+              if (isDebug) {
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(`Calculated your top hours on Discord`)}`
+                );
+              }
+            }
+
+            setPercent(73);
+
+            if (isDebug)
+              console.log(
+                chalk.bold.blue(`[DEBUG] `) +
+                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                `  ${chalk.yellow(`Loading "other" data `)}`
+              );
+
+            const words = channels
+              .map((channel) => channel.messages)
+              .flat()
               .map((message: any) => message.words)
               .flat()
               .filter((w: any) => {
@@ -984,880 +1586,171 @@ export default function Upload(): ReactElement<any> {
                 const mention_ = mentionRegex.test(w)
                   ? w.match(mentionRegex)[1]
                   : null;
+
                 return !mention_;
               });
 
-            let author = "Unknown";
-            if (channel.data_ && channel.data_.guild) {
-              author = `channel: ${channel.name} (guild: ${channel.data_.guild.name})`;
-            } else if (channel.isDM && channel.name.includes("Direct Message with")) {
-              author = `user: ${channel.name.split("Direct Message with")[1].trim()} (id: ${channel.dmUserID})`;
+            if (options.other.favoriteWords) {
+              if (isDebug) {
+                setLoading("Loading Messages|||Calculating your favorite words");
+                await delay(600);
+              } else await delay(100);
+              setPercent(74);
+
+              data.messages.favoriteWords = Utils.getFavoriteWords(words).slice(
+                0,
+                1000
+              );
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.favoriteWords?.length} favorite words`
+                  )}`
+                );
             }
 
-            const oldestMessages = channel.messages
-              .map((message: any) => {
-                const msg = {
-                  sentence: message.words.join(" "),
-                  timestamp: message.timestamp,
-                };
-                if (author !== "Unknown") (msg as any).author = author;
-                return msg;
-              })
-              .flat()
-              .sort((a: any, b: any): any => {
-                const date1: any = new Date(a.timestamp);
-                const date2: any = new Date(b.timestamp);
-                return date1 - date2;
-              })
-              .slice(0, 100);
+            if (options.other.showCurseWords) {
+              if (isDebug) {
+                setLoading("Loading Messages|||Calculating your curse words");
+                await delay(700);
+              } else await delay(100);
+              setPercent(76);
 
-            const topEmojisANDcustom = channel.messages
-              .map((message: any) => {
-                const emojis = Utils.getEmojiCount(message.words);
-                const customEmojis = Utils.getCustomEmojiCount(message.words);
+              const curseWords = Utils.getCursedWords(
+                words.filter((w: any) => w.length < 10 && !/[^\w\s]/g.test(w))
+              );
+              data.messages.topCursed = curseWords.slice(0, 1000);
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.topCursed?.length} curse words`
+                  )}`
+                );
+            }
 
-                return {
-                  emojis: emojis && Object.keys(emojis).length ? emojis : null,
-                  customEmojis: customEmojis && customEmojis.length ? customEmojis : null,
-                };
-              })
-              .flat();
+            if (options.other.showLinks) {
+              setPercent(77);
+              if (isDebug) {
+                setLoading("Loading Messages|||Calculating your general links");
+                await delay(600);
+              } else await delay(100);
 
-            const topEmojis_ = topEmojisANDcustom
-              .flat()
-              .filter((w: any) => w.emojis)
-              .map((w: any) => w.emojis)
-              .flat();
+              const links = Utils.getTopLinks(words);
+              data.messages.topLinks = links.slice(0, 1000);
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.topLinks?.length} general links`
+                  )}`
+                );
+            }
 
-            const topEmojisMap: any = {};
-            topEmojis_.forEach((key: any) => {
-              if (topEmojisMap[key.emoji]) {
-                topEmojisMap[key.emoji]++;
-              } else {
-                topEmojisMap[key.emoji] = 1;
+            if (options.other.showDiscordLinks) {
+              setPercent(79);
+              if (isDebug) {
+                setLoading("Loading Messages|||Calculating your Discord links");
+                await delay(700);
+              } else await delay(100);
+
+              const discordLink = Utils.getDiscordLinks(words).slice(0, 1000);
+              data.messages.topDiscordLinks = discordLink;
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(
+                    `[${moment(Date.now()).format("h:mm:ss a")}]`
+                  ) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.topDiscordLinks?.length} Discord links`
+                  )}`
+                );
+            }
+            if (options.other.topEmojis) {
+              setPercent(80);
+              if (isDebug) {
+                setLoading("Loading Messages|||Calculating your top emojis");
+                await delay(100);
               }
-            });
-            const topEmojis = Object.keys(topEmojisMap).map((emoji) => ({
-              emoji,
-              count: topEmojisMap[emoji],
-            }));
 
-            const topCustomEmojis_ = topEmojisANDcustom
-              .flat()
-              .filter((w: any) => w.customEmojis)
-              .map((w: any) => w.customEmojis)
-              .flat();
-
-            const topCustomEmojisMap: any = {};
-            topCustomEmojis_.forEach((key: any) => {
-              if (topCustomEmojisMap[key.emoji]) {
-                topCustomEmojisMap[key.emoji]++;
-              } else {
-                topCustomEmojisMap[key.emoji] = 1;
-              }
-            });
-            const topCustomEmojis = Object.keys(topCustomEmojisMap).map((emoji) => ({
-              emoji,
-              count: topCustomEmojisMap[emoji],
-            }));
-
-            const favoriteWords = Utils.getFavoriteWords(words).slice(0, 1000);
-            const curseWords = Utils.getCursedWords(
-              words.filter((w: any) => w.length < 10 && !/[^\w\s]/g.test(w))
-            );
-            const topCursed = curseWords.slice(0, 1000);
-            const links = Utils.getTopLinks(words);
-            const topLinks = links.slice(0, 1000);
-            const discordLink = Utils.getDiscordLinks(words).slice(0, 1000);
-            const topDiscordLinks = discordLink;
-
-            let characterCount = 0;
-            if (options.messages.characterCount) {
-              channel.messages.forEach((msg: any) => {
-                characterCount += msg.length || 0;
-              });
-            }
-
-            let attachments: any[] = [];
-            if (options.messages.attachmentCount) {
-              attachments = channel.messages.map((message: any) => {
-                const regex = /(https?:\/\/.*\.(?:png|jpg|jpeg|gif|mp4|pdf|zip|wmv|mp3|nitf|doc|docx))/gi;
-                const tenorGIFregex = /https?:\/\/(c\.tenor\.com\/([^ /\n]+)\/([^ /\n]+)\.gif|tenor\.com\/view\/(?:.*-)?([^ /\n]+))/gi;
-
-                const atts = message.words.filter((word: any) => {
-                  if (tenorGIFregex.test(word)) return true;
-                  return regex.test(word);
-                });
-
-                return atts.map((attachment: any) => {
-                  const mtch = regex.test(attachment)
-                    ? attachment.match(regex)[0]
-                    : tenorGIFregex.test(attachment)
-                      ? attachment.match(tenorGIFregex)[0]
-                      : attachment;
-
-                  if (mtch && mtch.length > 25)
-                    return mtch.replace(/[`"|'{}[\]]/g, "");
-                  return mtch;
-                }).filter((s: any) => s && s.length > 0);
-              }).flat();
-            }
-
-            const mentionCount = {
-              channel: 0,
-              user: 0,
-              role: 0,
-              here: 0,
-              everyone: 0
-            };
-            if (options.messages.mentionCount) {
-              const discordChannelMentionRegex = /<#[0-9]*>/gi;
-              const discordUserMentionRegex = /<@[0-9]*>/gi;
-              const discordRoleMentionRegex = /<@&[0-9]*>/gi;
-
-              channel.messages.forEach((message: any) => {
-                message.words.forEach((word: any) => {
-                  if (discordChannelMentionRegex.test(word)) mentionCount.channel++;
-                  if (discordUserMentionRegex.test(word)) mentionCount.user++;
-                  if (discordRoleMentionRegex.test(word)) mentionCount.role++;
-                  if (/@here/g.test(word)) mentionCount.here++;
-                  if (/@everyone/g.test(word)) mentionCount.everyone++;
-                });
-              });
-            }
-
-            return {
-              name: channel.name,
-              messageCount: channel.messages.length,
-              guildName: channel.data_?.guild?.name,
-              favoriteWords: options.other.favoriteWords ? favoriteWords : null,
-              topCursed: options.other.showCurseWords ? topCursed : null,
-              topLinks: options.other.showLinks ? topLinks : null,
-              topDiscordLinks: options.other.showDiscordLinks ? topDiscordLinks : null,
-              oldestMessages: options.other.oldestMessages ? oldestMessages : null,
-              topEmojis: options.other.topEmojis
-                ? topEmojis.sort((a: any, b: any) => b.count - a.count).slice(0, 1000)
-                : null,
-              topCustomEmojis: options.other.topCustomEmojis
-                ? topCustomEmojis.sort((a: any, b: any) => b.count - a.count).slice(0, 1000)
-                : null,
-
-              // Specific fields
-              channel_id: channel.data_?.id,
-              user_id: channel.dmUserID,
-              user_tag: channel.isDM && channel.name.includes("Direct Message with") ? channel.name.split("Direct Message with")[1].trim() : null,
-              avatar_hash: channel.isDM
-                ? avatarHashesByUserId.get(channel.dmUserID) || null
-                : null,
-              recipients: channel.data_?.recipients?.length,
-
-              // Helper flags
-              isDM: channel.isDM,
-              isGroupDM: !channel.data_?.guild && !channel.isDM && channel.data_?.recipients?.length > 1 && !channel.dmUserID,
-              hasGuild: !!(channel.data_ && channel.data_.guild),
-
-              // New fields
-              characterCount,
-              attachments,
-              mentionCount
-            };
-          };
-
-          if (isDebug) {
-            console.log(
-              chalk.bold.blue(`[DEBUG] `) +
-              chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-              `  ${chalk.yellow(`Analyzing channels...`)}`
-            );
-            setLoading("Loading Messages|||Analyzing Channels");
-          }
-
-          // Process all channels once
-          const analyzedChannels = channels.map(analyzeChannel);
-
-          if (options.messages.topChannels) {
-            setPercent(38);
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(`Calculating top channels`)}`
-              );
-              setLoading("Loading Messages|||Calculating top Channels");
-            } else await delay(100);
-
-            data.messages.topChannels = analyzedChannels
-              .filter((c) => c.hasGuild)
-              .sort((a, b) => b.messageCount - a.messageCount);
-
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.topChannels?.length} channels`
-                )}`
-              );
-          }
-
-          if (options.messages.topDMs) {
-            setPercent(42);
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(`Loading top DMs`)}`
-              );
-              setLoading("Loading Messages|||Calculating top DMs");
-            } else await delay(100);
-
-            data.messages.topDMs = analyzedChannels
-              .filter((c) => c.isDM && c.name.includes("Direct Message with"))
-              .sort((a, b) => b.messageCount - a.messageCount);
-
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(`Loaded ${data?.messages?.topDMs?.length} DMs`)}`
-              );
-          }
-
-          if (options.messages.topGuilds) {
-            setPercent(48);
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(`Loading top Guilds`)}`
-              );
-              setLoading("Loading Messages|||Calculating top Guilds");
-            } else await delay(100);
-
-            const guildsMap = new Map();
-
-            for (const channel of analyzedChannels) {
-              if (channel.hasGuild && channel.guildName) {
-                if (!guildsMap.has(channel.guildName)) {
-                  guildsMap.set(channel.guildName, {
-                    guildName: channel.guildName,
-                    name: [],
-                    messageCount: 0,
-                    favoriteWordsMap: new Map(),
-                    topEmojisMap: new Map(),
-                    topCustomEmojisMap: new Map(),
-                    topCursedMap: new Map(),
-                    topLinksMap: new Map(),
-                    topDiscordLinksMap: new Map(),
-                    oldestMessages: []
+              const globalTopEmojisMap: any = {};
+              analyzedChannels.forEach((channel) => {
+                if (channel.topEmojis) {
+                  channel.topEmojis.forEach((e: any) => {
+                    if (globalTopEmojisMap[e.emoji]) {
+                      globalTopEmojisMap[e.emoji] += e.count;
+                    } else {
+                      globalTopEmojisMap[e.emoji] = e.count;
+                    }
                   });
                 }
-
-                const guild = guildsMap.get(channel.guildName);
-                guild.name.push(channel.name);
-                guild.messageCount += channel.messageCount;
-
-                const aggregateToMap = (sourceArray: any[], targetMap: Map<any, any>, keyName: string) => {
-                  if (!sourceArray) return;
-                  for (const item of sourceArray) {
-                    const key = item[keyName];
-                    const count = item.count;
-                    targetMap.set(key, (targetMap.get(key) || 0) + count);
-                  }
-                };
-
-                const aggregations = [
-                  { channelProp: 'favoriteWords', guildMapProp: 'favoriteWordsMap', key: 'word' },
-                  { channelProp: 'topEmojis', guildMapProp: 'topEmojisMap', key: 'emoji' },
-                  { channelProp: 'topCustomEmojis', guildMapProp: 'topCustomEmojisMap', key: 'emoji' },
-                  { channelProp: 'topCursed', guildMapProp: 'topCursedMap', key: 'word' },
-                  { channelProp: 'topLinks', guildMapProp: 'topLinksMap', key: 'word' },
-                  { channelProp: 'topDiscordLinks', guildMapProp: 'topDiscordLinksMap', key: 'word' },
-                ];
-
-                for (const agg of aggregations) {
-                  aggregateToMap((channel as any)[agg.channelProp], (guild as any)[agg.guildMapProp], agg.key);
-                }
-
-                if (channel.oldestMessages) {
-                  guild.oldestMessages.push(...channel.oldestMessages);
-                }
-              }
-            }
-
-            data.messages.topGuilds = Array.from(guildsMap.values()).map((guild: any) => {
-              const sortAndSlice = (map: Map<any, any>, keyName: string) => {
-                return Array.from(map.entries())
-                  .map(([key, count]) => ({ [keyName]: key, count: count as number }))
-                  .sort((a, b) => b.count - a.count)
-                  .slice(0, 100);
-              };
-
-              return {
-                ...guild,
-                favoriteWords: sortAndSlice(guild.favoriteWordsMap, 'word'),
-                topEmojis: sortAndSlice(guild.topEmojisMap, 'emoji'),
-                topCustomEmojis: sortAndSlice(guild.topCustomEmojisMap, 'emoji'),
-                topCursed: sortAndSlice(guild.topCursedMap, 'word'),
-                topLinks: sortAndSlice(guild.topLinksMap, 'word'),
-                topDiscordLinks: sortAndSlice(guild.topDiscordLinksMap, 'word'),
-                oldestMessages: guild.oldestMessages
-                  .sort((a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
-                  .slice(0, 100)
-              };
-            }).sort((a: any, b: any) => b.messageCount - a.messageCount);
-
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(`Loaded ${data?.messages?.topGuilds?.length} Guilds`)}`
-              );
-          }
-
-          if (options.messages.topGroupDMs) {
-            setPercent(50);
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(`Loading top Group DMs`)}`
-              );
-              setLoading("Loading Messages|||Calculating top Group DMs");
-            } else await delay(100);
-
-            data.messages.topGroupDMs = analyzedChannels
-              .filter((c) => c.isGroupDM)
-              .sort((a, b) => b.messageCount - a.messageCount);
-
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(`Loaded ${data?.messages?.topGroupDMs?.length} Group DMs`)}`
-              );
-          }
-
-
-          if (options.messages.characterCount) {
-            setPercent(52);
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(`Calculating character count & message count`)}`
-              );
-              setLoading("Loading Messages|||Getting your character Count");
-              await delay(700);
-            } else await delay(100);
-
-            let charCount = 0;
-            let msgCount = 0;
-            for (const channel of analyzedChannels) {
-              msgCount += channel.messageCount;
-              charCount += channel.characterCount;
-            }
-
-            data.messages.characterCount = charCount;
-            data.messages.messageCount = msgCount;
-          }
-
-          if (options.messages.oldestMessages) {
-            setPercent(56);
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Calculating your old messages on discord`
-                )}`
-              );
-              setLoading("Loading Messages|||Getting your oldest messages");
-              await delay(700);
-            } else await delay(100);
-
-            const oldestInTotal = analyzedChannels
-              .filter((c) => c.oldestMessages)
-              .map((c) => c.oldestMessages)
-              .flat()
-              .sort((a: any, b: any) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
-
-            data.messages.oldestMessages = oldestInTotal.slice(0, 1000);
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.oldestMessages?.length} oldest messages`
-                )}`
-              );
-          }
-
-          if (options.messages.attachmentCount) {
-            if (isDebug) {
-              setLoading("Loading Messages|||Getting your attachment Count");
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(`Loading your attachment Count`)}`
-              );
-            } else await delay(100);
-
-            setPercent(58);
-            const oldestInChannel = analyzedChannels
-              .filter((c) => c.attachments)
-              .map((c) => c.attachments)
-              .flat();
-
-            data.messages.attachmentCount = oldestInChannel;
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.attachmentCount?.length} attachments`
-                )}`
-              );
-          }
-
-          if (options.messages.mentionCount) {
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(`Loading your mention Count`)}`
-              );
-              setLoading("Loading Messages|||Getting your mention Count");
-            } else await delay(100);
-
-            setPercent(62);
-            const top: any = {
-              channel: 0,
-              user: 0,
-              role: 0,
-              here: 0,
-              everyone: 0
-            };
-            for (const channel of analyzedChannels) {
-              if (channel.mentionCount) {
-                top.channel += channel.mentionCount.channel;
-                top.user += channel.mentionCount.user;
-                top.role += channel.mentionCount.role;
-                top.here += channel.mentionCount.here;
-                top.everyone += channel.mentionCount.everyone;
-              }
-            }
-
-            data.messages.mentionCount = top;
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(`Loaded mentions`)}`
-              );
-          }
-
-          if (options.messages.topEmojis) {
-            if (isDebug) await delay(700);
-            setPercent(68);
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(`Calculating your top emojis`)}`
-              );
-              setLoading("Loading Messages|||Getting your top emojis");
-            } else await delay(100);
-
-            const oldestInChannel = channels
-              .map((channel) => {
-                const words = channel.messages
-                  .map((message: any) => {
-                    const emojis = Utils.getEmojiCount(message.words);
-                    const customEmojis = Utils.getCustomEmojiCount(
-                      message.words
-                    );
-
-                    return {
-                      emojis:
-                        emojis && Object.keys(emojis).length ? emojis : null,
-                      customEmojis:
-                        customEmojis && customEmojis.length
-                          ? customEmojis
-                          : null,
-                    };
-                  })
-                  .flat();
-
-                return words;
-              })
-              .flat();
-
-            const mUsedEmojis = oldestInChannel
-              .filter((w: any) => w.emojis)
-              .map((w: any) => w.emojis)
-              .flat();
-
-            const finalEmojiCount: Array<any> = [];
-            mUsedEmojis.forEach((key: any) => {
-              if (!finalEmojiCount.find((x) => x.emoji === key.emoji)) {
-                finalEmojiCount.push({
-                  emoji: key.emoji,
-                  count: 1,
-                });
-              } else {
-                const index = finalEmojiCount.findIndex(
-                  (x) => x.emoji === key.emoji
-                );
-                finalEmojiCount[index].count += 1;
-              }
-            });
-
-            data.messages.topEmojis = finalEmojiCount.sort(
-              (a, b) => b.count - a.count
-            );
-
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.topEmojis?.length} top emojis`
-                )}`
-              );
-          }
-
-          if (options.messages.topCustomEmojis) {
-            if (isDebug) await delay(700);
-            setPercent(70);
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(`Calculating your top custom emojis`)}`
-              );
-              setLoading("Loading Messages|||Getting your top custom emojis");
-            } else await delay(100);
-
-            const oldestInChannel = channels
-              .map((channel) => {
-                const words = channel.messages
-                  .map((message: any) => {
-                    const emojis = Utils.getEmojiCount(message.words);
-                    const customEmojis = Utils.getCustomEmojiCount(
-                      message.words
-                    );
-
-                    return {
-                      emojis:
-                        emojis && Object.keys(emojis).length ? emojis : null,
-                      customEmojis:
-                        customEmojis && customEmojis.length
-                          ? customEmojis
-                          : null,
-                    };
-                  })
-                  .flat();
-
-                return words;
-              })
-              .flat();
-
-            const mUsedCustom = oldestInChannel
-              .filter((w: any) => w.customEmojis)
-              .map((w: any) => w.customEmojis)
-              .flat();
-
-            const finalCustomCount: Array<any> = [];
-            mUsedCustom.forEach((key: any) => {
-              if (!finalCustomCount.find((x) => x.emoji === key.emoji)) {
-                finalCustomCount.push({
-                  emoji: key.emoji,
-                  count: 1,
-                });
-              } else {
-                const index = finalCustomCount.findIndex(
-                  (x) => x.emoji === key.emoji
-                );
-                finalCustomCount[index].count += 1;
-              }
-            });
-
-            data.messages.topCustomEmojis = finalCustomCount.sort(
-              (a, b) => b.count - a.count
-            );
-
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.topCustomEmojis?.length} top custom emojis`
-                )}`
-              );
-          }
-
-          if (options.messages.hoursValues) {
-            setPercent(72);
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(`Calculating your top hours on Discord`)}`
-              );
-            if (isDebug)
-              setLoading(
-                "Loading Messages|||Calculating your top hours on Discord"
-              );
-
-            /**
-             * @Info Removed moment support for IOS devices because its way too slow.
-             * @author @peterhanania
-             */
-
-            const messagesByHour = Array.from({ length: 24 }, () => 0);
-            const messagesByDay = Array.from({ length: 7 }, () => 0);
-            const messagesByMonth = Array.from({ length: 12 }, () => 0);
-            const messagesByYear: any = {};
-
-            channels.forEach((channel) => {
-              channel.messages.forEach((message: { timestamp: number }) => {
-                if (!message.timestamp) return;
-
-                const date = new Date(message.timestamp);
-                messagesByHour[date.getHours()]++;
-                messagesByDay[date.getDay()]++;
-                messagesByMonth[date.getMonth()]++;
-
-                const year = date.getFullYear();
-                if (!messagesByYear[year]) messagesByYear[year] = 0;
-                messagesByYear[year]++;
               });
-            });
 
-            data.messages.hoursValues = {
-              hourly: messagesByHour,
-              daily: messagesByDay,
-              monthly: messagesByMonth,
-              yearly: Object.values(messagesByYear),
-            };
+              data.messages.topEmojis = Object.keys(globalTopEmojisMap)
+                .map((emoji) => ({ emoji, count: globalTopEmojisMap[emoji] }))
+                .sort((a, b) => b.count - a.count)
+                .slice(0, 1000);
 
-            if (isDebug) {
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(`Calculated your top hours on Discord`)}`
-              );
-            }
-          }
-
-          setPercent(73);
-
-          if (isDebug)
-            console.log(
-              chalk.bold.blue(`[DEBUG] `) +
-              chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-              `  ${chalk.yellow(`Loading "other" data `)}`
-            );
-
-          const words = channels
-            .map((channel) => channel.messages)
-            .flat()
-            .map((message: any) => message.words)
-            .flat()
-            .filter((w: any) => {
-              const mentionRegex = /^<@!?(\d+)>$/;
-              const mention_ = mentionRegex.test(w)
-                ? w.match(mentionRegex)[1]
-                : null;
-
-              return !mention_;
-            });
-
-          if (options.other.favoriteWords) {
-            if (isDebug) {
-              setLoading("Loading Messages|||Calculating your favorite words");
-              await delay(600);
-            } else await delay(100);
-            setPercent(74);
-
-            data.messages.favoriteWords = Utils.getFavoriteWords(words).slice(
-              0,
-              1000
-            );
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.favoriteWords?.length} favorite words`
-                )}`
-              );
-          }
-
-          if (options.other.showCurseWords) {
-            if (isDebug) {
-              setLoading("Loading Messages|||Calculating your curse words");
-              await delay(700);
-            } else await delay(100);
-            setPercent(76);
-
-            const curseWords = Utils.getCursedWords(
-              words.filter((w: any) => w.length < 10 && !/[^\w\s]/g.test(w))
-            );
-            data.messages.topCursed = curseWords.slice(0, 1000);
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.topCursed?.length} curse words`
-                )}`
-              );
-          }
-
-          if (options.other.showLinks) {
-            setPercent(77);
-            if (isDebug) {
-              setLoading("Loading Messages|||Calculating your general links");
-              await delay(600);
-            } else await delay(100);
-
-            const links = Utils.getTopLinks(words);
-            data.messages.topLinks = links.slice(0, 1000);
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.topLinks?.length} general links`
-                )}`
-              );
-          }
-
-          if (options.other.showDiscordLinks) {
-            setPercent(79);
-            if (isDebug) {
-              setLoading("Loading Messages|||Calculating your Discord links");
-              await delay(700);
-            } else await delay(100);
-
-            const discordLink = Utils.getDiscordLinks(words).slice(0, 1000);
-            data.messages.topDiscordLinks = discordLink;
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(
-                  `[${moment(Date.now()).format("h:mm:ss a")}]`
-                ) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.topDiscordLinks?.length} Discord links`
-                )}`
-              );
-          }
-          if (options.other.topEmojis) {
-            setPercent(80);
-            if (isDebug) {
-              setLoading("Loading Messages|||Calculating your top emojis");
-              await delay(100);
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.topEmojis?.length} emojis`
+                  )}`
+                );
             }
 
-            const globalTopEmojisMap: any = {};
-            analyzedChannels.forEach((channel) => {
-              if (channel.topEmojis) {
-                channel.topEmojis.forEach((e: any) => {
-                  if (globalTopEmojisMap[e.emoji]) {
-                    globalTopEmojisMap[e.emoji] += e.count;
-                  } else {
-                    globalTopEmojisMap[e.emoji] = e.count;
-                  }
-                });
+            if (options.other.topCustomEmojis) {
+              setPercent(81);
+              if (isDebug) {
+                setLoading("Loading Messages|||Calculating your top custom emojis");
+                await delay(100);
               }
-            });
 
-            data.messages.topEmojis = Object.keys(globalTopEmojisMap)
-              .map((emoji) => ({ emoji, count: globalTopEmojisMap[emoji] }))
-              .sort((a, b) => b.count - a.count)
-              .slice(0, 1000);
+              const globalTopCustomEmojisMap: any = {};
+              analyzedChannels.forEach((channel) => {
+                if (channel.topCustomEmojis) {
+                  channel.topCustomEmojis.forEach((e: any) => {
+                    if (globalTopCustomEmojisMap[e.emoji]) {
+                      globalTopCustomEmojisMap[e.emoji] += e.count;
+                    } else {
+                      globalTopCustomEmojisMap[e.emoji] = e.count;
+                    }
+                  });
+                }
+              });
 
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.topEmojis?.length} emojis`
-                )}`
-              );
-          }
+              data.messages.topCustomEmojis = Object.keys(globalTopCustomEmojisMap)
+                .map((emoji) => ({ emoji, count: globalTopCustomEmojisMap[emoji] }))
+                .sort((a, b) => b.count - a.count)
+                .slice(0, 1000);
 
-          if (options.other.topCustomEmojis) {
-            setPercent(81);
-            if (isDebug) {
-              setLoading("Loading Messages|||Calculating your top custom emojis");
-              await delay(100);
+              if (isDebug)
+                console.log(
+                  chalk.bold.blue(`[DEBUG] `) +
+                  chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
+                  `  ${chalk.yellow(
+                    `Loaded ${data?.messages?.topCustomEmojis?.length} custom emojis`
+                  )}`
+                );
             }
-
-            const globalTopCustomEmojisMap: any = {};
-            analyzedChannels.forEach((channel) => {
-              if (channel.topCustomEmojis) {
-                channel.topCustomEmojis.forEach((e: any) => {
-                  if (globalTopCustomEmojisMap[e.emoji]) {
-                    globalTopCustomEmojisMap[e.emoji] += e.count;
-                  } else {
-                    globalTopCustomEmojisMap[e.emoji] = e.count;
-                  }
-                });
-              }
-            });
-
-            data.messages.topCustomEmojis = Object.keys(globalTopCustomEmojisMap)
-              .map((emoji) => ({ emoji, count: globalTopCustomEmojisMap[emoji] }))
-              .sort((a, b) => b.count - a.count)
-              .slice(0, 1000);
-
-            if (isDebug)
-              console.log(
-                chalk.bold.blue(`[DEBUG] `) +
-                chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
-                `  ${chalk.yellow(
-                  `Loaded ${data?.messages?.topCustomEmojis?.length} custom emojis`
-                )}`
-              );
           }
 
           setDataExtracted({ ...data });
 
-          if (options.guilds) {
+          if (options.guilds && archivePaths.has("Servers/index.json")) {
             setPercent(82);
             if (isDebug)
               console.log(
@@ -2145,23 +2038,18 @@ export default function Upload(): ReactElement<any> {
           })
           .catch((err) => {
             if (isDebug) console.log(err);
+            setLoading(null);
             if (err.message === "invalid_package_missing_messages") {
-              setLoading(null);
-              setError(
-                "Some important data is missing in your package, try disabling the message category for now or try again later!"
-              );
+              setError("The archive lists messages, but no message data could be read.");
             } else {
-              setLoading(null);
-              setError(
-                "Your package seems corrupted, Click or drop your package file here to retry. If you think this is a mistake please reach out to me"
-              );
+              setError("Your package seems corrupted. Click or drop your package file here to retry.");
             }
           });
       }
 
-      startUpload();
+      startUpload(fileUploaded);
     } else {
-      if (fileUploaded.type === "application/json") {
+      if (fileUploaded.type === "application/json" || (!fileUploaded.type && extension === "json")) {
         setPercent(100);
         setLoading("Loading JSON|||✨ Rendering Data ✨");
 
@@ -2191,20 +2079,6 @@ export default function Upload(): ReactElement<any> {
 
 
 
-  // Info/Warning box for upload requirements
-  const InfoBox = () => (
-    <div className="mt-10 mb-4 w-full lg:w-1/2 mx-auto">
-      <div className="rounded-lg border border-yellow-400 bg-yellow-100 dark:bg-yellow-900 p-4 text-yellow-800 dark:text-yellow-200 shadow-md">
-        <strong className="block text-lg mb-2">Important:</strong>
-        <ul className="list-disc pl-5 text-sm">
-          <li>When requesting your Discord package data, <b>you must select <span className="text-pink-600">all export options</span></b> in the Discord data request modal.</li>
-          <li>All <b>folders in your package must be named in <span className="text-pink-600">English</span></b> for proper processing.</li>
-        </ul>
-        <span className="block mt-2 text-xs text-yellow-700 dark:text-yellow-300">Ignoring these instructions may cause errors or missing data during upload.</span>
-      </div>
-    </div>
-  );
-
   return dataExtracted ? (
     <Suspense
       fallback={
@@ -2218,12 +2092,9 @@ export default function Upload(): ReactElement<any> {
       </SnackbarProvider>
     </Suspense>
   ) : (
-    <>
-      <Alerts />
-      <Privacy />
+    <div className="home-page flex min-h-screen flex-col">
       <Header />
-      <InfoBox />
-      <div className="mb-6" />
+      <Alerts />
       <ToastContainer
         position="top-right"
         autoClose={false}
@@ -2682,445 +2553,99 @@ export default function Upload(): ReactElement<any> {
           </div>
         </Dialog>
       </Transition>
-      <div
-        className="flex items-center lg:justify-center  h-2/5 mt-8"
-        id="file"
-      >
-        <div className="flex justify-center items-center w-full lg:w-1/2 px-6 lg:px-0">
-          {dragging && !error && !loading ? (
-            <label
-              id="dropzone-label"
-              htmlFor="dropzone-file"
-              className="flex flex-col justify-center items-center w-full lg:h-64 md:h-64 h-52 lg:landscape:h-64 md:landscape:h-64 landscape:h-44 lg:landscape:mt-0 md:landscape:mt-0 landscape:mt-4 rounded-lg border-4 border-dashed cursor-pointer border-gray-400 opacity-75 shadow-lg transition-all duration-200"
-            >
-              <div className="flex flex-col justify-center items-center pt-5 pb-6">
-                <svg
-                  className="mb-3 w-10 h-10 text-gray-400 rotate-180"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                  xmlns="http://www.w3.org/2000/svg"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                  />
-                </svg>
-                <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">
-                  Release the mouse to drop the package file
-                </p>
-              </div>
-              <input
-                type="file"
-                className="hidden"
-                accept=".zip, .json"
-                onChange={(e) => {
-                  onUpload(e.target.files);
-                }}
-              />
-            </label>
-          ) : (
-            <>
-              {" "}
-              {!dragging && !error && !loading ? (
-                <label
-                  id="dropzone-label"
-                  htmlFor="dropzone-file"
-                  className="animate__animated animate__headShake flex flex-col justify-center items-center w-full lg:h-64 md:h-64 h-52 lg:landscape:h-64 md:landscape:h-64 landscape:h-44 lg:landscape:mt-0 md:landscape:mt-0 landscape:mt-4 rounded-lg border-4 border-dashed cursor-pointer dark:border-gray-200 dark:hover:border-gray-400 dark:hover:opacity-75 dark:hover:shadow-lg dark:hover:transition-all duration-200"
-                >
-                  <div className="flex flex-col justify-center items-center pt-5 pb-6">
-                    <svg
-                      className="mb-3 w-10 h-10 text-gray-400"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                      />
-                    </svg>
-                    <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">
-                      <span className="font-semibold">Click to upload</span> or
-                      drag and drop
-                    </p>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      Upload your Discord package or extracted JSON here<br />
-                      <i>Please make sure that you selected all options in the data request modal</i>
-                    </p>
+      <main className="home-container flex flex-1 flex-col justify-center py-10 sm:py-16">
+        <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
+          <section className="home-intro">
+            <h1 className="home-title">Explore your Discord data</h1>
+            <p className="home-description">
+              See your profile, servers, connections and activity from your Discord data export.
+            </p>
+            <Link href="/demo" className="dashboard-action dashboard-action-secondary home-demo">
+              View a demo <IconArrowRight size={18} aria-hidden="true" />
+            </Link>
+          </section>
 
-                    <button
-                      onClick={() => {
-                        setShowLargeModal(true);
-                      }}
-                      className="mt-4 text-gray-500 bg-white hover:bg-gray-100 focus:ring-4 focus:outline-none focus:ring-gray-200 rounded-lg border border-gray-200 text-xs font-medium px-3 py-2 hover:text-gray-900 focus:z-10 dark:bg-gray-700 dark:text-gray-300 dark:border-gray-500 dark:hover:text-white dark:hover:bg-gray-600 dark:focus:ring-gray-600"
-                    >
-                      More Options
-                    </button>
+          <section
+            id="file"
+            className="dashboard-card home-import"
+            aria-labelledby="import-title"
+            onDragOver={(event) => {
+              event.preventDefault();
+              if (!loading) setDragging(true);
+            }}
+            onDragLeave={(event) => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+                setDragging(false);
+              }
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              onUpload(event.dataTransfer.files);
+            }}
+          >
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <h2 id="import-title" className="dashboard-heading">Import your export</h2>
+              <button type="button" className="home-nav-action" onClick={() => setShowLargeModal(true)} disabled={!!loading}>
+                More options
+              </button>
+            </div>
+
+            {loading ? (
+              <div className="home-dropzone" aria-busy="true">
+                <IconLoader2 size={28} className="animate-spin" aria-hidden="true" />
+                <div role="status">
+                  <p className="font-semibold">{typeof loading === "string" ? loading.split("|||")[0] : "Importing…"}</p>
+                  {typeof loading === "string" && <p className="home-muted text-sm">{loading.split("|||")[1]}</p>}
+                </div>
+                <div className="w-full max-w-60">
+                  <Line percent={percent} strokeWidth={4} strokeColor="#818cf8" />
+                </div>
+                {cancel ? (
+                  <div className="flex flex-wrap items-center justify-center gap-2">
+                    <span className="text-sm">Cancel this import?</span>
+                    <button type="button" className="home-nav-action" onClick={() => window.location.reload()}>Confirm</button>
+                    <button type="button" className="home-nav-action" onClick={() => setCancel(false)}>Keep importing</button>
                   </div>
-                  <input
-                    id="dropzone-file"
-                    type="file"
-                    className="hidden"
-                    accept=".zip, .json"
-                    onChange={(e) => {
-                      onUpload(e.target.files);
-                    }}
-                  />
-                </label>
-              ) : (
-                <>
-                  {error && !loading ? (
-                    <label
-                      id="dropzone-label"
-                      htmlFor="dropzone-file"
-                      className="flex flex-col justify-center items-center w-full lg:h-64 md:h-64 h-52 lg:landscape:h-64 md:landscape:h-64 landscape:h-44 lg:landscape:mt-0 md:landscape:mt-0 landscape:mt-4 rounded-lg border-4 border-dashed cursor-pointer dark:border-gray-200 dark:hover:border-gray-400 dark:hover:opacity-75 dark:hover:shadow-lg dark:hover:transition-all duration-200"
-                    >
-                      <div className="flex flex-col justify-center items-center pt-5 pb-6">
-                        <svg
-                          className="mb-3 fill-gray-400"
-                          xmlns="http://www.w3.org/2000/svg"
-                          height="48"
-                          width="48"
-                        >
-                          <path d="M24.1 26.5q-.65 0-1.075-.425Q22.6 25.65 22.6 25v-9.45q0-.65.425-1.075.425-.425 1.075-.425.65 0 1.075.425.425.425.425 1.075V25q0 .65-.425 1.075-.425.425-1.075.425Zm-.1 7.4q-.6 0-1.05-.45-.45-.45-.45-1.05 0-.6.45-1.05.45-.45 1.05-.45.6 0 1.05.45.45.45.45 1.05 0 .6-.45 1.05-.45.45-1.05.45Zm8.2 4.9q-.75.4-1.35-.025-.6-.425-.6-1.325 0-.4.275-.825.275-.425.675-.625 3.4-1.65 5.4-4.95 2-3.3 2-7.2 0-2.7-.9-5.025t-2.95-4.175l-1.5-1.35v4.35q0 .65-.425 1.075-.425.425-1.075.425-.65 0-1.075-.425-.425-.425-.425-1.075V9.5q0-.65.425-1.075Q31.1 8 31.75 8h8.15q.65 0 1.075.425.425.425.425 1.075 0 .65-.425 1.075Q40.55 11 39.9 11h-4.7l.75.7q3.3 2.65 4.475 5.9 1.175 3.25 1.175 6.25 0 4.85-2.575 8.875T32.2 38.8ZM8.1 40q-.65 0-1.075-.425Q6.6 39.15 6.6 38.5q0-.65.425-1.075Q7.45 37 8.1 37h4.65l-.7-.7q-3.3-2.6-4.475-5.875Q6.4 27.15 6.4 24.2q0-4.9 2.575-8.9t6.875-6.05q.75-.35 1.325.025t.575 1.275q0 .4-.275.825-.275.425-.675.625-3.4 1.7-5.4 5-2 3.3-2 7.2 0 2.6.875 4.925.875 2.325 2.975 4.225l1.5 1.35v-4.35q0-.65.425-1.075.425-.425 1.075-.425.65 0 1.075.425.425.425.425 1.075v8.15q0 .65-.425 1.075Q16.9 40 16.25 40Z" />
-                        </svg>
-                        <p className="max-w-md mb-2 text-sm text-gray-500 dark:text-gray-400 p-2">
-                          {error}
-                        </p>
-                        <a
-                          href="https://discord.gg/W2zPcgG9F5 "
-                          target="_blank"
-                          rel="noreferrer"
-                          className="lg:text-xl md:text-xl hover:transition-all duration-200 text-blue-400 hover:text-blue-600 font-bold mx-1"
-                        >
-                          Join the Discord Server for Help
-                        </a>
-                      </div>
-                      <input
-                        id="dropzone-file"
-                        type="file"
-                        className="hidden"
-                        accept=".zip, .json"
-                        onChange={(e) => onUpload(e.target.files)}
-                      />
-                    </label>
-                  ) : (
-                    <>
-                      {loading ? (
-                        <>
-                          <label
-                            onClick={(e) => {
-                              function hasClass(
-                                el: Element,
-                                cl: string
-                              ): boolean {
-                                return el.classList
-                                  ? el.classList.contains(cl)
-                                  : !!el.className &&
-                                  !!el.className.match(
-                                    new RegExp("(?: |^)" + cl + "(?: |$)")
-                                  );
-                              }
-                              e.preventDefault();
-                              const element =
-                                document.getElementById("dropzone-label");
-                              if (element) {
-                                const check = hasClass(
-                                  element,
-                                  "animate__animated"
-                                );
+                ) : (
+                  <button type="button" className="home-nav-action" onClick={() => setCancel(true)}>Cancel import</button>
+                )}
+              </div>
+            ) : (
+              <label id="dropzone-label" htmlFor="dropzone-file" className="home-dropzone" data-dragging={dragging}>
+                <span className="home-upload-icon"><IconUpload size={26} aria-hidden="true" /></span>
+                <span className="font-semibold">{dragging ? "Drop the file here" : "Drop your ZIP here"}</span>
+                <span className="dashboard-action">Choose a file</span>
+                <span className="home-muted text-sm">Discord export (.zip) or saved dashboard (.json)</span>
+                <input
+                  id="dropzone-file"
+                  type="file"
+                  className="sr-only"
+                  accept=".zip,.json"
+                  onChange={(event) => {
+                    onUpload(event.currentTarget.files);
+                    event.currentTarget.value = "";
+                  }}
+                />
+              </label>
+            )}
 
-                                if (check) {
-                                  element.classList.remove(
-                                    "animate__animated",
-                                    "animate__flash",
-                                    "animate__headShake"
-                                  );
-
-                                  setTimeout(() => {
-                                    element.classList.add(
-                                      "animate__animated",
-                                      "animate__flash",
-                                      "animate__headShake"
-                                    );
-                                  }, 100);
-                                } else {
-                                  element.classList.add(
-                                    "animate__animated",
-                                    "animate__flash",
-                                    "animate__headShake"
-                                  );
-                                }
-                                if (!cancel) setCancel(true);
-                              }
-                            }}
-                            id="dropzone-label"
-                            htmlFor="dropzone-file"
-                            className="flex flex-col justify-center items-center w-full lg:h-64 md:h-64 h-52 lg:landscape:h-64 md:landscape:h-64 landscape:h-44 lg:landscape:mt-0 md:landscape:mt-0 landscape:mt-4 rounded-lg border-4 border-dashed cursor-pointer dark:border-gray-200 dark:hover:border-gray-400 dark:hover:opacity-75 dark:hover:shadow-lg dark:hover:transition-all duration-200"
-                          >
-                            <div className="flex flex-col justify-center items-center pt-5 pb-6">
-                              <svg
-                                xmlns="http://www.w3.org/2000/svg"
-                                height="48"
-                                width="48"
-                                className="mb-3 fill-gray-400 animate-spin"
-                              >
-                                <path d="M24.1 40.55q-6.6 0-11.4-4.625Q7.9 31.3 7.6 24.75v-2.2l-3.7 3.7-2.4-2.45 7.95-7.95 7.95 7.95-2.4 2.45-3.7-3.75v2.2q.2 5 3.9 8.6 3.7 3.6 8.9 3.6 1.5 0 2.85-.275t2.45-.775l2.6 2.6q-1.95 1.1-3.9 1.6t-4 .5Zm14.55-8.45-7.95-7.95 2.4-2.45 3.7 3.65v-2q-.25-4.95-3.95-8.55-3.7-3.6-8.85-3.6-1.55 0-2.9.3-1.35.3-2.4.7l-2.6-2.6q1.9-1.1 3.85-1.575Q21.9 7.55 24 7.55q6.55 0 11.35 4.625t5.1 11.175v2.1l3.7-3.7 2.45 2.4Z" />
-                              </svg>
-                              <p className="mb-2 text-sm text-gray-500 dark:text-gray-400">
-                                {typeof loading === "string"
-                                  ? loading.split("|||")[0]
-                                  : ""}
-                              </p>{" "}
-                              <p className="mb-2 text-xs text-gray-500 dark:text-gray-400">
-                                {typeof loading === "string"
-                                  ? loading.split("|||")[1]
-                                  : ""}
-                              </p>
-                            </div>
-                            <div className="w-[200px] m-1">
-                              <Line
-                                percent={percent}
-                                strokeWidth={4}
-                                strokeColor="#D3D3D3"
-                              />
-                            </div>
-                          </label>
-
-                          <div className="py-6 flex flex-col justify-center sm:py-12 fixed z-50">
-                            <section>
-                              <Transition
-                                show={cancel}
-                                appear={true}
-                                enter="transition-opacity delay-500 duration-1000"
-                                enterFrom="opacity-0"
-                                enterTo="opacity-100"
-                                leave="transition-opacity duration-150"
-                                leaveFrom="opacity-100"
-                                leaveTo="opacity-0"
-                                as="div"
-                              >
-                                <div className="animate-fadeIn max-w-screen-lg mx-auto fixed bg-[#2b2d31] inset-x-5 p-5 bottom-10 rounded-lg drop-shadow-2xl flex gap-4 flex-wrap md:flex-nowrap text-center md:text-left items-center justify-center md:justify-between">
-                                  <div
-                                    className="w-full flex align-center text-gray-200"
-                                    style={{
-                                      fontFamily: "Product Sans",
-                                    }}
-                                  >
-                                    <svg
-                                      xmlns="http://www.w3.org/2000/svg"
-                                      height="24"
-                                      width="24"
-                                      fill="#fff"
-                                      className="mr-2"
-                                    >
-                                      <path d="M12 12.5ZM1 21 12 2l11 19Zm10-6h2v-5h-2Zm1 3q.425 0 .713-.288Q13 17.425 13 17t-.287-.712Q12.425 16 12 16t-.712.288Q11 16.575 11 17t.288.712Q11.575 18 12 18Zm-7.55 1h15.1L12 6Z" />
-                                    </svg>
-                                    Are you sure you want to cancel your package
-                                    upload?
-                                  </div>
-                                  <div className="flex gap-4 items-center flex-shrink-0">
-                                    <button
-                                      onClick={() => {
-                                        window.location.reload();
-                                      }}
-                                      className="button-green text-gray-200"
-                                    >
-                                      Confirm
-                                    </button>
-                                    <button
-                                      onClick={() => {
-                                        setCancel(false);
-                                      }}
-                                      className="button-cancel text-gray-200"
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                </div>
-                              </Transition>
-                            </section>
-                          </div>
-                        </>
-                      ) : (
-                        ""
-                      )}
-                    </>
-                  )}
-                </>
-              )}
-            </>
-          )}
+            {error && <p className="home-error mt-3 text-sm" role="alert">{error}</p>}
+            <p className="home-muted mt-4 flex items-start gap-2 text-sm">
+              <IconShieldCheck size={19} className="shrink-0" aria-hidden="true" />
+              <span>Your archive is processed in your browser. Partial ZIP exports work when Account is included.</span>
+            </p>
+          </section>
         </div>
-      </div>
-      <div className="lg:landscape:flex md:landscape:flex landscape:hidden flex flex-col animate__delay-1s animate__animated animate__fadeIn">
-        <span className="flex justify-center text-slate-900 dark:text-gray-200 pointer-events-none select-none">
-          -- or --
-        </span>
-        <div className=" lg:text-xl md:text-xl text-sm mt-1  flex justify-center items-center text-slate-900 dark:text-gray-200 font-bold">
-          <Link
-            href={process.env.NEXT_PUBLIC_DOMAIN + "/demo"}
-            className="button-green text-gray-200  my-2 flex items-center"
-            onClick={() => {
-              enqueueSnackbar("Loading demo, please wait...", {
-                persist: true,
-                preventDuplicate: true,
-                anchorOrigin: {
-                  vertical: "bottom",
-                  horizontal: "center",
-                },
-              });
-            }}>
+        <Privacy />
+      </main>
 
-            View a Demo
-
-          </Link>
+      <footer className="home-footer">
+        <div className="home-container flex flex-wrap items-center gap-x-5 gap-y-2 py-5 text-sm">
+          <Link href="/privacy">Privacy</Link>
+          <Link href="/discord">Discord community</Link>
+          <a href="https://github.com/peterhanania/Discord-Package">Original project</a>
         </div>
-      </div>
-      <motion.div
-        id="made_by"
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 1, duration: 0.5 }}
-        className="group lg:landscape:flex md:landscape:flex landscape:hidden flex justify-center items-center absolute bottom-8 right-0 left-0"
-      >
-        <motion.div
-          initial={{ scale: 0.9 }}
-          whileHover={{ scale: 1.02 }}
-          transition={{ type: "spring", stiffness: 400, damping: 10 }}
-          className="px-4 py-2 bg-gray-300 dark:bg-[#2b2d31] text-slate-800 dark:text-white font-bold flex items-center rounded-md"
-        >
-          <motion.a
-            whileHover={{ scale: 1.1 }}
-            whileTap={{ scale: 0.95 }}
-            href={process.env.NEXT_PUBLIC_DOMAIN + "/discord"}
-            target="_blank"
-            rel="noreferrer"
-            className="mr-1"
-          >
-            <Tippy
-              zIndex={99999999999999}
-              content={"Join our Discord Server"}
-              animation="scale"
-              className="shadow-xl"
-            >
-              <motion.svg
-                whileHover={{ rotate: 10 }}
-                className="w-6 h-6 dark:filter dark:grayscale dark:invert cursor-pointer"
-                width="71"
-                height="55"
-                viewBox="0 0 71 55"
-                xmlns="http://www.w3.org/2000/svg"
-                fill="none"
-              >
-                <g>
-                  <path
-                    d="M60.1045 4.8978C55.5792 2.8214 50.7265 1.2916 45.6527 0.41542C45.5603 0.39851 45.468 0.440769 45.4204 0.525289C44.7963 1.6353 44.105 3.0834 43.6209 4.2216C38.1637 3.4046 32.7345 3.4046 27.3892 4.2216C26.905 3.0581 26.1886 1.6353 25.5617 0.525289C25.5141 0.443589 25.4218 0.40133 25.3294 0.41542C20.2584 1.2888 15.4057 2.8186 10.8776 4.8978C10.8384 4.9147 10.8048 4.9429 10.7825 4.9795C1.57795 18.7309 -0.943561 32.1443 0.293408 45.3914C0.299005 45.4562 0.335386 45.5182 0.385761 45.5576C6.45866 50.0174 12.3413 52.7249 18.1147 54.5195C18.2071 54.5477 18.305 54.5139 18.3638 54.4378C19.7295 52.5728 20.9469 50.6063 21.9907 48.5383C22.0523 48.4172 21.9935 48.2735 21.8676 48.2256C19.9366 47.4931 18.0979 46.6 16.3292 45.5858C16.1893 45.5041 16.1781 45.304 16.3068 45.2082C16.679 44.9293 17.0513 44.6391 17.4067 44.3461C17.471 44.2926 17.5606 44.2813 17.6362 44.3151C29.2558 49.6202 41.8354 49.6202 53.3179 44.3151C53.3935 44.2785 53.4831 44.2898 53.5502 44.3433C53.9057 44.6363 54.2779 44.9293 54.6529 45.2082C54.7816 45.304 54.7732 45.5041 54.6333 45.5858C52.8646 46.6197 51.0259 47.4931 49.0921 48.2228C48.9662 48.2707 48.9102 48.4172 48.9718 48.5383C50.038 50.6034 51.2554 52.5699 52.5959 54.435C52.6519 54.5139 52.7526 54.5477 52.845 54.5195C58.6464 52.7249 64.529 50.0174 70.6019 45.5576C70.6551 45.5182 70.6887 45.459 70.6943 45.3942C72.1747 30.0791 68.2147 16.7757 60.1968 4.9823C60.1772 4.9429 60.1437 4.9147 60.1045 4.8978ZM23.7259 37.3253C20.2276 37.3253 17.3451 34.1136 17.3451 30.1693C17.3451 26.225 20.1717 23.0133 23.7259 23.0133C27.308 23.0133 30.1626 26.2532 30.1066 30.1693C30.1066 34.1136 27.28 37.3253 23.7259 37.3253ZM47.3178 37.3253C43.8196 37.3253 40.9371 34.1136 40.9371 30.1693C40.9371 26.225 43.7636 23.0133 47.3178 23.0133C50.9 23.0133 53.7545 26.2532 53.6986 30.1693C53.6986 34.1136 50.9 37.3253 47.3178 37.3253Z"
-                    fill="#000"
-                  />
-                </g>
-                <defs>
-                  <clipPath id="clip0">
-                    <rect width="71" height="55" fill="white" />
-                  </clipPath>
-                </defs>
-              </motion.svg>
-            </Tippy>
-          </motion.a>
-          |{" "}
-          <Tippy
-            zIndex={99999999999999}
-            content={"View the privacy policy"}
-            animation="scale"
-            className="shadow-xl"
-          >
-            <motion.a
-              whileHover={{ scale: 1.05 }}
-              whileTap={{ scale: 0.95 }}
-              href={process.env.NEXT_PUBLIC_DOMAIN + "/privacy"}
-              target="_blank"
-              rel="noreferrer"
-              className="hover:transition-all duration-200 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-600 font-bold px-1 uppercase"
-            >
-              privacy
-            </motion.a>
-          </Tippy>
-          | Made by{" "}
-          <motion.a
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.95 }}
-            className="hover:transition-all duration-200 text-blue-600 hover:text-blue-800 dark:text-blue-400 dark:hover:text-blue-600 font-bold px-1"
-            href="https://github.com/peterhanania"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Peter
-          </motion.a>
-          using
-          <Tippy
-            zIndex={99999999999999}
-            content={"Next.js"}
-            animation="scale"
-            className="shadow-xl"
-          >
-            <motion.svg
-              whileHover={{ rotate: 360 }}
-              transition={{ duration: 0.5 }}
-              className="h-6 w-6 rounded-lg ml-2 mr-1 dark:filter dark:grayscale dark:invert"
-              viewBox="0 0 256 256"
-              version="1.1"
-              preserveAspectRatio="xMidYMid"
-            >
-              <g>
-                <path
-                  d="M119.616813,0.0688905149 C119.066276,0.118932037 117.314565,0.294077364 115.738025,0.419181169 C79.3775171,3.69690087 45.3192571,23.3131775 23.7481916,53.4631946 C11.7364614,70.2271045 4.05395894,89.2428829 1.15112414,109.384595 C0.12512219,116.415429 0,118.492153 0,128.025062 C0,137.557972 0.12512219,139.634696 1.15112414,146.665529 C8.10791789,194.730411 42.3163245,235.11392 88.7116325,250.076335 C97.0197458,252.753556 105.778299,254.580072 115.738025,255.680985 C119.616813,256.106338 136.383187,256.106338 140.261975,255.680985 C157.453763,253.779407 172.017986,249.525878 186.382014,242.194795 C188.584164,241.068861 189.00958,240.768612 188.709286,240.518404 C188.509091,240.36828 179.124927,227.782837 167.86393,212.570214 L147.393939,184.922273 L121.743891,146.965779 C107.630108,126.098464 96.0187683,109.034305 95.9186706,109.034305 C95.8185728,109.009284 95.7184751,125.873277 95.6684262,146.465363 C95.5933529,182.52028 95.5683284,183.971484 95.1178886,184.82219 C94.4672532,186.048207 93.9667644,186.548623 92.915738,187.099079 C92.114956,187.499411 91.4142717,187.574474 87.6355816,187.574474 L83.3063539,187.574474 L82.1552297,186.848872 C81.4044966,186.373477 80.8539589,185.747958 80.4785924,185.022356 L79.9530792,183.896422 L80.0031281,133.729796 L80.0782014,83.5381493 L80.8539589,82.5623397 C81.25435,82.0369037 82.1051808,81.3613431 82.7057674,81.0360732 C83.7317693,80.535658 84.1321603,80.4856165 88.4613881,80.4856165 C93.5663734,80.4856165 94.4172043,80.6857826 95.7434995,82.1369867 C96.1188661,82.5373189 110.007429,103.454675 126.623656,128.650581 C143.239883,153.846488 165.962072,188.250034 177.122972,205.139048 L197.392766,235.839522 L198.418768,235.163961 C207.502639,229.259062 217.112023,220.852086 224.719453,212.09482 C240.910264,193.504394 251.345455,170.835585 254.848876,146.665529 C255.874878,139.634696 256,137.557972 256,128.025062 C256,118.492153 255.874878,116.415429 254.848876,109.384595 C247.892082,61.3197135 213.683675,20.9362052 167.288368,5.97379012 C159.105376,3.32158945 150.396872,1.49507389 140.637341,0.394160408 C138.234995,0.143952798 121.693842,-0.131275573 119.616813,0.0688905149 L119.616813,0.0688905149 Z M172.017986,77.4831252 C173.219159,78.0836234 174.195112,79.2345784 174.545455,80.435575 C174.74565,81.0861148 174.795699,94.9976579 174.74565,126.348671 L174.670577,171.336 L166.73783,159.17591 L158.780059,147.01582 L158.780059,114.313685 C158.780059,93.1711423 158.880156,81.2862808 159.030303,80.7108033 C159.430694,79.3096407 160.306549,78.2087272 161.507722,77.5581875 C162.533724,77.0327515 162.909091,76.98271 166.837928,76.98271 C170.541544,76.98271 171.19218,77.0327515 172.017986,77.4831252 Z"
-                  fill="#000000"
-                ></path>
-              </g>
-            </motion.svg>
-          </Tippy>
-          <Tippy
-            zIndex={99999999999999}
-            content={"Tailwind CSS"}
-            animation="scale"
-            className="shadow-xl"
-          >
-            <motion.svg
-              whileHover={{ rotate: 360 }}
-              transition={{ duration: 0.5 }}
-              viewBox="0 0 24 24"
-              fill="none"
-              className="h-6 w-6 rounded-lg"
-            >
-              <path
-                fillRule="evenodd"
-                clipRule="evenodd"
-                d="M6.333 9.933C7.088 6.911 8.978 5.4 12 5.4c4.533 0 5.1 3.4 7.367 3.967 1.511.377 2.833-.189 3.966-1.7-.755 3.022-2.644 4.533-5.666 4.533-4.534 0-5.1-3.4-7.367-3.967-1.511-.378-2.833.189-3.967 1.7zm-5.666 6.8C1.422 13.711 3.31 12.2 6.333 12.2c4.534 0 5.1 3.4 7.367 3.967 1.51.377 2.833-.19 3.967-1.7C16.91 17.489 15.022 19 12 19c-4.533 0-5.1-3.4-7.367-3.967-1.511-.378-2.833.189-3.966 1.7z"
-                fill="url(#prefix__paint0_linear)"
-              ></path>
-              <defs>
-                <linearGradient
-                  id="prefix__paint0_linear"
-                  x1=".667"
-                  y1="-6.689"
-                  x2="23.333"
-                  y2="31.089"
-                  gradientUnits="userSpaceOnUse"
-                >
-                  <stop stopColor="#2383AE"></stop>
-                  <stop offset="1" stopColor="#6DD7B9"></stop>
-                </linearGradient>
-              </defs>
-            </motion.svg>
-          </Tippy>
-        </motion.div>
-      </motion.div>
-    </>
+      </footer>
+    </div>
   );
 }

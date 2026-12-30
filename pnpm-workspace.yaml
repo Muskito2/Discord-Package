@@ -3,10 +3,9 @@ allowBuilds:
   react-particles: true
   sharp: true
   tsparticles-engine: true
-  unrs-resolver: true
+  unrs-resolver: false
 onlyBuiltDependencies:
   - '@parcel/watcher'
   - react-particles
   - sharp
   - tsparticles-engine
-  - unrs-resolver

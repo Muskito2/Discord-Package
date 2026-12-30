@@ -1,5 +1,9 @@
 [build]
-  publish = ".next"
+  command = "pnpm build"
+  publish = "out"
+
+[build.environment]
+  NODE_VERSION = "24"
 
 [[plugins]]
   package = "netlify-plugin-submit-sitemap"

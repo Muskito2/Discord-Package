@@ -276,7 +276,7 @@ class Utils {
   }
   static readAnalyticsFile(file, loading, setLoading, selectedFeatures) {
     return new Promise((resolve) => {
-      if (!file) resolve({});
+      if (!file) return resolve({});
       const eventsOccurrences = {};
       for (let eventName of selectedFeatures) eventsOccurrences[eventName] = 0;
       const decoder = new DecodeUTF8();
