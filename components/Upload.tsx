@@ -4,6 +4,7 @@
 /* eslint-disable no-mixed-spaces-and-tabs */
 import React from "react";
 import Utils from "./utils";
+import { countArchiveFiles } from "./data/ArchiveContents";
 import { Unzip, AsyncUnzipInflate, type UnzipFile } from "fflate";
 import { Transition, Dialog, DialogBackdrop } from "@headlessui/react";
 import { ReactElement } from "react";
@@ -1986,6 +1987,7 @@ export default function Upload(): ReactElement<any> {
             setLoading(null);
             setError(null);
             data.fakeInfo = false;
+            data.archiveContents = countArchiveFiles(archivePaths);
 
             setLoading("Rendering Data|||✨ Spicing up things for you ✨");
             if (data.disabledDebugMode) {

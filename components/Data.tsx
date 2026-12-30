@@ -1,3 +1,4 @@
+import ArchiveContents from "./data/ArchiveContents";
 import { createRoot } from "react-dom/client";
 import Image from "next/image";
 import Badges from "./data/badges";
@@ -2220,6 +2221,7 @@ export default function Data({ data, demo, loading, percent }: any): ReactElemen
           </div>
         </div>
       </div>
+      {data.archiveContents && <ArchiveContents counts={data.archiveContents} />}
       <div className="dashboard-section grid gap-4 md:grid-cols-12">
         <div className="dashboard-card min-w-0 relative group md:col-span-8 md:row-span-2">
           <div
