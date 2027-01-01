@@ -732,6 +732,9 @@ input[type="search"]:focus {
   --dashboard-accent-hover: #4445bc;
   --dashboard-tint: #eff0ff;
   --dashboard-tint-text: #353884;
+  --dashboard-chart-line: #5354d8;
+  --dashboard-chart-fill: rgb(83 84 216 / 12%);
+  --dashboard-chart-text: #525b71;
 }
 
 html.dark {
@@ -740,6 +743,9 @@ html.dark {
   --dashboard-text: #f2f3fa;
   --dashboard-tint: #272943;
   --dashboard-tint-text: #e1e3ff;
+  --dashboard-chart-line: #a2a8ff;
+  --dashboard-chart-fill: rgb(162 168 255 / 14%);
+  --dashboard-chart-text: #b8c0d4;
 }
 
 .dashboard,
@@ -761,6 +767,15 @@ html.dark {
   width: min(calc(100% - 2rem), 88rem);
   margin-inline: auto;
   margin-bottom: 1rem;
+}
+
+.dashboard-section[hidden] {
+  display: none;
+}
+
+.dashboard-chart-tab-active {
+  color: var(--dashboard-tint-text);
+  background: var(--dashboard-tint);
 }
 
 .dashboard-card {

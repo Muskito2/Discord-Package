@@ -20,7 +20,7 @@ Donner à Discord Package Explorer une interface sombre par défaut, avec des su
 ## P2 — Tableau de bord et finitions
 
 - [x] Revoir le haut du tableau de bord avec une barre d'actions bleu-violet et des cartes arrondies pour le compte, les émojis et les connexions. Masquer le graphique d'activité pour les exports sans messages.
-- [ ] Appliquer la grille et les cartes aux statistiques. Adapter les graphiques au thème, y compris les axes, les légendes et les infobulles.
+- [x] Harmoniser les cartes de statistiques et adapter le graphique d'activité aux thèmes clair et sombre, y compris les axes et les infobulles. Masquer les classements de messages quand l'archive ne contient pas de messages.
 - [ ] Harmoniser les réglages, les fenêtres de dialogue, les notifications et les écrans de chargement.
 - [x] Aligner le dialogue des options d'import et le sélecteur des journaux sur la palette du tableau de bord. Garder les actions du dialogue accessibles sur mobile.
 - [x] Retirer l'ouverture automatique du guide et les confirmations flottantes après l'import ou l'enregistrement des réglages. Garder le guide accessible à la demande.

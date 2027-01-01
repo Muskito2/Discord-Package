@@ -1196,7 +1196,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
           },
 
         }
-      ] satisfies DriveStep[]).filter((step) => !data?.messagesUnavailable || !step.element?.startsWith("#blur_5")),
+      ] satisfies DriveStep[]).filter((step) => !data?.messagesUnavailable || !/^#blur_[5-7]_div/.test(step.element ?? "")),
     });
 
     driverObj.drive();
@@ -3616,7 +3616,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
             <div id="blur_5_div">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <ul
-                  className="flex items-center lg:mr-6 md:mr-6 sm:mr-6 mr-1 lg:text-lg md:text-lg text-sm font-mono lg:pb-0 md:pb-0 sm:pb-0 pb-1"
+                  className="flex items-center lg:mr-6 md:mr-6 sm:mr-6 mr-1 text-sm font-medium lg:pb-0 md:pb-0 sm:pb-0 pb-1"
                   style={{
                     flexGrow: "0.3",
                   }}
@@ -3625,7 +3625,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                     className={
                       "flex lg:p-2 md:p-2 sm:p-2 p-1 rounded-lg " +
                       (graphOption === "hourly"
-                        ? "bg-gray-400 dark:bg-[#232323]"
+                        ? "dashboard-chart-tab-active"
                         : "")
                     }
                   >
@@ -3642,6 +3642,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                           setGraphOption("hourly");
                         }}
                         aria-label="hourly"
+                        aria-pressed={graphOption === "hourly"}
                       >
                         hourly
                       </button>
@@ -3651,7 +3652,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                     className={
                       "flex lg:p-2 md:p-2 sm:p-2 p-1 rounded-lg " +
                       (graphOption === "daily"
-                        ? "bg-gray-400 dark:bg-[#232323]"
+                        ? "dashboard-chart-tab-active"
                         : "")
                     }
                   >
@@ -3668,6 +3669,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                           setGraphOption("daily");
                         }}
                         aria-label="daily"
+                        aria-pressed={graphOption === "daily"}
                       >
                         daily
                       </button>
@@ -3677,7 +3679,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                     className={
                       "flex lg:p-2 md:p-2 sm:p-2 p-1 rounded-lg " +
                       (graphOption === "monthly"
-                        ? "bg-gray-400 dark:bg-[#232323]"
+                        ? "dashboard-chart-tab-active"
                         : "")
                     }
                   >
@@ -3694,6 +3696,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                           setGraphOption("monthly");
                         }}
                         aria-label="monthly"
+                        aria-pressed={graphOption === "monthly"}
                       >
                         monthly
                       </button>
@@ -3703,7 +3706,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                     className={
                       "flex lg:p-2 md:p-2 sm:p-2 p-1 rounded-lg " +
                       (graphOption === "yearly"
-                        ? "bg-gray-400 dark:bg-[#232323]"
+                        ? "dashboard-chart-tab-active"
                         : "")
                     }
                   >
@@ -3726,7 +3729,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                     </Tippy>
                   </li>
                 </ul>
-                <ul className="lg:flex items-center grow-0 space-x-6 p-2 rounded-lg bg-gray-400 dark:bg-[#232323] lg:mr-4 md:mr-4 sm:mr-4 mr-1">
+                <ul className="lg:flex items-center grow-0 space-x-6 p-2 rounded-lg dashboard-chart-tab-active lg:mr-4 md:mr-4 sm:mr-4 mr-1">
                   <li className="flex">
                     <Tippy
                       zIndex={99999999999999}
@@ -3825,14 +3828,16 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
               <div className="row-span-3 ">
                 <div className="lg:mx-10 md:mx-8 mx-2">
                   {!data.messagesUnavailable && <HighchartsReact
-                    className="dark:fill-slate-900 fill-gray-300"
+                    containerProps={{ className: "dashboard-activity-chart" }}
                     highcharts={Highcharts}
                     options={{
-                      colors: ["#818cf8"],
+                      colors: ["var(--dashboard-chart-line)"],
                       title: {
                         text: "",
                       },
                       xAxis: {
+                        lineColor: "var(--dashboard-border)",
+                        tickColor: "var(--dashboard-border)",
                         labels: {
                           formatter: function (a: any): any {
                             if (graphOption === "hours") return days_[a.value];
@@ -3859,28 +3864,28 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                             return days_[a.value];
                           },
                           style: {
-                            fontSize: "9px",
-                            color: "#fff",
+                            fontSize: "11px",
+                            color: "var(--dashboard-chart-text)",
                             fontFamily: "Inter",
                           },
                         },
                       },
                       yAxis: {
-                        gridLineColor: "#43464A",
+                        gridLineColor: "var(--dashboard-border)",
                         gridLineWidth: 1,
                         title: {
                           text: "Messages",
                           style: {
-                            fontSize: "20px",
-                            color: "#fff",
+                            fontSize: "13px",
+                            color: "var(--dashboard-chart-text)",
                             fontFamily: "Inter",
                             fontWeight: "bold",
                           },
                         },
                         labels: {
                           style: {
-                            fontSize: "9px",
-                            color: "#fff",
+                            fontSize: "11px",
+                            color: "var(--dashboard-chart-text)",
                             fontFamily: "Inter",
                           },
                         },
@@ -3947,7 +3952,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                       ],
                       plotOptions: {
                         series: {
-                          fillColor: "rgba(129, 140, 248, 0.12)",
+                          fillColor: "var(--dashboard-chart-fill)",
                           marker: { enabled: false },
                           animation: {
                             duration: 10000,
@@ -3956,25 +3961,27 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                       },
                       tooltip: {
                         crosshairs: true,
-                        backgroundColor: "#212529",
-                        borderWith: 5,
+                        backgroundColor: "var(--dashboard-surface)",
+                        borderColor: "var(--dashboard-border)",
+                        borderWidth: 1,
+                        style: { color: "var(--dashboard-text)" },
                         className: "tooltip-hov",
                         // eslint-disable-next-line no-unused-vars
                         formatter: function (this: any): string {
                           if (graphOption === "hourly") {
-                            return `<p style="font-weight: 200; font-family: Inter; color: white"></span><b style="font-weight: 600; font-family: Inter; color: white" ><span>${this.y
+                            return `<p><b>${this.y
                               }</b> messages ${this.x && days_[this.x]
                                 ? `at ${days_[this.x]}`
                                 : `at ${days_[0]}`
                               }</p>`;
                           } else if (graphOption === "daily") {
-                            return `<p style="font-weight: 200; font-family: Inter; color: white"></span><b style="font-weight: 600; font-family: Inter; color: white" ><span>${this.y
+                            return `<p><b>${this.y
                               }</b> messages ${this.x && days_daily[this.x]
                                 ? `at a ${days_daily[this.x]}`
                                 : `at a ${days_daily[0]}`
                               }</p>`;
                           } else if (graphOption === "monthly") {
-                            return `<p style="font-weight: 200; font-family: Inter; color: white"></span><b style="font-weight: 600; font-family: Inter; color: white" ><span>${this.y
+                            return `<p><b>${this.y
                               }</b> messages ${this.x && days_monthly[this.x]
                                 ? `in ${days_monthly[this.x]}`
                                 : `in ${days_monthly[0]}`
@@ -3990,7 +3997,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                                 )
                                 .reverse();
 
-                              return `<p style="font-weight: 200; font-family: Inter; color: white"></span><b style="font-weight: 600; font-family: Inter; color: white" ><span>${this.y
+                              return `<p><b>${this.y
                                 }</b> messages ${this.x && years_[this.x]
                                   ? `in ${years_[this.x]} `
                                   : `in ${years_[0]} `
@@ -4008,8 +4015,8 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
                       noData: {
                         style: {
                           fontWeight: "bold",
-                          fontSize: "20px",
-                          color: "grey",
+                          fontSize: "13px",
+                          color: "var(--dashboard-chart-text)",
                         },
                       },
                       credits: { enabled: false },
@@ -4026,8 +4033,8 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
           </div>
         </div>
       </div>
-      <div className="lg:grid grid-cols-2 grid-flow-col gap-4 lg:mx-10 md:mx-8 mx-2 lg:mt-4 md:mt-4 mt-2">
-        <div className="lg:px-4 md:px-4 px-1 py-2 bg-gray-300 dark:bg-[#2b2d31] animate__fadeIn animate__delay-1s rounded-lg row-span-3 relative group">
+      <div className="dashboard-section grid gap-4 xl:grid-cols-2" hidden={data.messagesUnavailable}>
+        <div className="dashboard-card min-w-0 relative group">
           <div
             id="blur_6"
             className="absolute right-[10px] top-[10px] z-[999999] lg:hidden md:hidden group-hover:block"
@@ -5613,7 +5620,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
             </div>{" "}
           </div>
         </div>
-        <div className="lg:px-4 md:px-4 px-1 py-2 bg-gray-300 dark:bg-[#2b2d31] animate__fadeIn animate__delay-1s rounded-lg row-span-3 lg:mt-0 mt-4 relative group">
+        <div className="dashboard-card min-w-0 relative group">
           <div
             id="blur_7"
             className="absolute right-[10px] top-[10px] z-[999999] lg:hidden md:hidden group-hover:block"
@@ -10864,8 +10871,8 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
           </div>
         </div>
       </div>
-      <div className="lg:grid my-4 grid-rows-2 grid-flow-col gap-4 lg:mx-10 md:mx-8 mx-2 lg:mt-4 md:mt-4 mt-2">
-        <div className="lg:px-4 md:px-4 px-1 py-2 bg-gray-300 dark:bg-[#2b2d31] animate__fadeIn animate__delay-1s rounded-lg row-span-3 lg:flex md:flex items-center justify-center relative group">
+      <div className="dashboard-section grid gap-4 lg:grid-cols-2">
+        <div className="dashboard-card min-w-0 md:flex items-center justify-center relative group">
           <div
             id="blur_8"
             className="absolute right-[10px] top-[10px] z-[999999] lg:hidden md:hidden group-hover:block"
@@ -10998,7 +11005,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
             )}
           </div>
         </div>
-        <div className="px-4 py-2 lg:my-0 my-4 bg-gray-300 dark:bg-[#2b2d31] animate__fadeIn animate__delay-1s rounded-lg row-span-3 col-span-2 relative group">
+        <div className="dashboard-card min-w-0 relative group">
           <div
             id="blur_9"
             className="absolute right-[10px] top-[10px] z-[999999] lg:hidden md:hidden group-hover:block"
@@ -11148,8 +11155,8 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
           </div>
         </div>
       </div>
-      <div className="gap-4 lg:mx-10 md:mx-8 mx-2 lg:mt-4 md:mt-4 mt-2 pb-10">
-        <div className="lg:px-4 md:px-4 px-1 py-2 bg-gray-300 dark:bg-[#2b2d31] animate__fadeIn animate__delay-1s rounded-lg text-left w-full relative group">
+      <div className="dashboard-section">
+        <div className="dashboard-card relative group">
           <div
             id="blur_10"
             className="absolute right-[10px] top-[10px] z-[999999] lg:hidden md:hidden group-hover:block"
