@@ -6,7 +6,7 @@ import React from "react";
 import Utils from "./utils";
 import { countArchiveFiles } from "./data/ArchiveContents";
 import { Unzip, AsyncUnzipInflate, type UnzipFile } from "fflate";
-import { Transition, Dialog, DialogBackdrop, DialogPanel, Switch } from "@headlessui/react";
+import { Transition, Dialog, DialogBackdrop, DialogPanel } from "@headlessui/react";
 import { ReactElement } from "react";
 import Features from "./json/features.json";
 import EventsJSON from "./json/events.json";
@@ -29,6 +29,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { IconChevronDown, IconLoader2, IconShieldCheck, IconUpload, IconX } from "@tabler/icons-react";
 import Loading from "./Loading";
+import OptionSwitch from "./OptionSwitch";
 
 interface IObjectKeys {
   [key: string]: any;
@@ -62,19 +63,6 @@ const importGroups = [
   ["other", "Other data"],
 ] as const;
 const statisticEntries = Object.entries(EventsJSON.events);
-
-function ImportOptionSwitch({ label, checked, onChange }: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <Switch checked={checked} onChange={onChange} className="import-option-row">
-      <span>{label}</span>
-      <span className="import-option-switch" aria-hidden="true" />
-    </Switch>
-  );
-}
 
 export default function Upload(): ReactElement<any> {
   const [dragging, setDragging] = React.useState(false);
@@ -2153,7 +2141,7 @@ export default function Upload(): ReactElement<any> {
                   if (typeof features === "string") {
                     return (
                       <div key={key} className="import-option-group">
-                        <ImportOptionSwitch
+                        <OptionSwitch
                           label={features}
                           checked={!!selectedFeatures[key]}
                           onChange={(checked) => setSelectedFeatures({ ...selectedFeatures, [key]: checked || null })}
@@ -2169,7 +2157,7 @@ export default function Upload(): ReactElement<any> {
                         <IconChevronDown className="import-option-chevron" size={18} aria-hidden="true" />
                       </summary>
                       {Object.entries(features).map(([featureKey, featureLabel]) => (
-                        <ImportOptionSwitch
+                        <OptionSwitch
                           key={featureKey}
                           label={featureLabel}
                           checked={!!selectedFeatures[key]?.[featureKey]}
@@ -2209,7 +2197,7 @@ export default function Upload(): ReactElement<any> {
                     )}
                   </div>
                   {statisticEntries.map(([key, label]) => (
-                    <ImportOptionSwitch
+                    <OptionSwitch
                       key={key}
                       label={label}
                       checked={selectedFeatures.statistics?.includes(key) ?? false}
@@ -2227,7 +2215,7 @@ export default function Upload(): ReactElement<any> {
 
               <footer className="shrink-0 space-y-3 border-t border-[var(--dashboard-border)] px-4 py-3 sm:px-5">
                 <div className="import-option-group">
-                  <ImportOptionSwitch
+                  <OptionSwitch
                     label="Save options to device"
                     checked={saveToDevice}
                     onChange={(checked) => {

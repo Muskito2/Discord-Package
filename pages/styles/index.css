@@ -1180,3 +1180,42 @@ summary.import-option-row:focus::after {
     transition: none;
   }
 }
+
+.settings-theme-options {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 0.75rem;
+  background: var(--dashboard-tint);
+}
+
+.settings-theme-option {
+  display: flex;
+  min-height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  border: 1px solid transparent;
+  border-radius: 0.55rem;
+  color: var(--dashboard-tint-text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.settings-theme-option[data-checked] {
+  border-color: var(--dashboard-border);
+  color: var(--dashboard-text);
+  background: var(--options-group);
+}
+
+.settings-theme-option:focus-visible {
+  outline: 2px solid #818cf8;
+  outline-offset: -2px;
+}
+
+.settings-current-value {
+  color: var(--dashboard-tint-text);
+  font-size: 0.875rem;
+}

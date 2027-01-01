@@ -22,6 +22,7 @@ Donner à Discord Package Explorer une interface sombre par défaut, avec des su
 - [x] Revoir le haut du tableau de bord avec une barre d'actions bleu-violet et des cartes arrondies pour le compte, les émojis et les connexions. Masquer le graphique d'activité pour les exports sans messages.
 - [x] Harmoniser les cartes de statistiques et adapter le graphique d'activité aux thèmes clair et sombre, y compris les axes et les infobulles. Masquer les classements de messages quand l'archive ne contient pas de messages.
 - [ ] Harmoniser les réglages, les fenêtres de dialogue, les notifications et les écrans de chargement.
+- [x] Utiliser le même panneau de réglages sur l'accueil et le tableau de bord, avec un choix de thème au clavier et un interrupteur de débogage sur l'accueil.
 - [x] Aligner le dialogue des options d'import et le sélecteur des journaux sur la palette du tableau de bord. Garder les actions du dialogue accessibles sur mobile.
 - [x] Retirer l'ouverture automatique du guide et les confirmations flottantes après l'import ou l'enregistrement des réglages. Garder le guide accessible à la demande.
 - [x] Étendre le thème aux pages Confidentialité, 404 et communauté Discord.
