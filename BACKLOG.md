@@ -15,14 +15,16 @@ Donner à Discord Package Explorer une interface sombre par défaut, avec des su
 - [ ] Définir les couleurs de fond, de surface, de texte et de bordure, ainsi que l'accent bleu-violet. Fixer une échelle commune d'espacements et d'arrondis.
 - [ ] Harmoniser les boutons, cartes et champs avec des variantes cohérentes pour les actions principales et secondaires. Prévoir les états de survol, de focus clavier et de désactivation.
 - [x] Revoir l'en-tête et l'accueil. Mettre en avant l'import de l'archive Discord et garder la démo facile à trouver. Intégrer les liens et l'avis de confidentialité au flux de la page.
-- [ ] Adapter la zone d'import aux petits écrans et rendre visibles les états de chargement, de progression et d'erreur.
+- [x] Adapter la zone d'import aux petits écrans et rendre visibles les états de chargement, de progression et d'erreur.
 
 ## P2 — Tableau de bord et finitions
 
 - [x] Revoir le haut du tableau de bord avec une barre d'actions bleu-violet et des cartes arrondies pour le compte, les émojis et les connexions. Masquer le graphique d'activité pour les exports sans messages.
 - [ ] Appliquer la grille et les cartes aux statistiques. Adapter les graphiques au thème, y compris les axes, les légendes et les infobulles.
 - [ ] Harmoniser les réglages, les fenêtres de dialogue, les notifications et les écrans de chargement.
-- [ ] Étendre le thème aux pages secondaires, dont la confidentialité et la page 404.
+- [x] Aligner le dialogue des options d'import et le sélecteur des journaux sur la palette du tableau de bord. Garder les actions du dialogue accessibles sur mobile.
+- [x] Retirer l'ouverture automatique du guide et les confirmations flottantes après l'import ou l'enregistrement des réglages. Garder le guide accessible à la demande.
+- [x] Étendre le thème aux pages Confidentialité, 404 et communauté Discord.
 
 ## Compatibilité des exports Discord
 
@@ -33,6 +35,7 @@ Objectif du fork. Conserver les réglages d'import, les statistiques et les vues
 - [ ] Détecter toutes les catégories présentes dans le ZIP et signaler les sections indisponibles dans les réglages et les résultats. Étendre la validation aux exports partiels sans `Account/user.json` lorsque d'autres sections sont exploitables.
 - [ ] Utiliser les vues actuelles pour les données compatibles, notamment le compte et les serveurs. Ajouter une vue par catégorie pour consulter les données supplémentaires de `Account`, `Servers`, `Activity`, `Activities` et `Ads`, avec accès aux champs qui n'ont pas encore de vue dédiée. Détecter `Support_Tickets` et afficher un état vide pour l'exemple.
 - [ ] Lire les événements JSONL de `modeling`, `reporting` et `tns` par lots pour les rendre consultables. Conserver les statistiques historiques d'`analytics` et calculer des statistiques pour les autres sources après avoir vérifié la signification de leurs événements.
+- [x] Afficher à la demande un aperçu des premiers événements de `modeling`, `reporting` et `tns` dans le tableau de bord, avec les détails JSON consultables sur place.
 - [ ] Vérifier l'import avec des archives de test anonymisées qui reproduisent un export ancien et l'export partiel sans Messages. Vérifier les choix d'import, les résultats historiques et l'accès aux nouvelles catégories. Tester aussi l'affichage des catégories absentes ou vides.
 - [ ] Tester les statistiques avec des journaux JSONL, plusieurs fichiers d'analytics et un export sans analytics. Le dossier d'exemple contient `modeling`, `reporting` et `tns`. Vérifier la correspondance des événements avant d'utiliser une autre source pour les statistiques.
 - [ ] Valider les chemins et le schéma des messages avec un export récent incluant `Messages/`. Tester aussi la détection du format par canal pour préserver la prise en charge des anciens CSV et des JSON.

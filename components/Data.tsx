@@ -1,4 +1,5 @@
 import ArchiveContents from "./data/ArchiveContents";
+import ActivityPreview from "./data/ActivityPreview";
 import { createRoot } from "react-dom/client";
 import Image from "next/image";
 import Badges from "./data/badges";
@@ -33,7 +34,6 @@ import { useAtom } from "jotai";
 import { driver, type DriveStep } from 'driver.js';
 import "driver.js/dist/driver.css";
 // twe-emoji, will remove if it uses so much bandwidth
-import { Dialog, DialogBackdrop, Transition } from "@headlessui/react";
 import ReactConfetti from "react-confetti";
 import Twemoji from "react-twemoji";
 
@@ -763,7 +763,7 @@ function TopUserAvatar({ user }: any): ReactElement {
   );
 }
 
-export default function Data({ data, demo, loading, percent }: any): ReactElement {
+export default function Data({ data, demo, loading, percent, activityFiles }: any): ReactElement {
   const [topDMs, setTopDMs] = useAtom(topDMsAtom);
   const [topChannels, setTopChannels] = useAtom(topChannelsAtom);
   const [topGuilds, setTopGuilds] = useAtom(topGuildsAtom);
@@ -822,15 +822,6 @@ export default function Data({ data, demo, loading, percent }: any): ReactElemen
       </div>
     );
   };
-
-  const [showWalkthrough, setShowWalkthrough] = useState<boolean>(false);
-  useEffect(() => {
-    if (!localStorage.getItem("showWalkthrough") && window.innerWidth > 1100) {
-      setTimeout(() => {
-        setShowWalkthrough(true);
-      }, 3000);
-    }
-  }, []);
 
   useEffect(() => {
     setEmojiType(
@@ -1234,114 +1225,6 @@ export default function Data({ data, demo, loading, percent }: any): ReactElemen
            <span className="font-mono text-sm">{typeof loading === 'string' ? loading.split('|||')[1] || loading : 'Loading...'}</span>
         </div>
       )}
-      <div className="md:block lg:block hidden">
-        <Transition
-          show={showWalkthrough}
-          enter="transition-opacity delay-200 duration-200"
-          enterFrom="opacity-0"
-          enterTo="opacity-100"
-          leave="transition-opacity duration-150"
-          leaveFrom="opacity-100"
-          leaveTo="opacity-0"
-          as="div"
-        >
-          <Dialog
-            onClose={() => {
-              localStorage.setItem("showWalkthrough", "true");
-              setShowWalkthrough(false);
-            }}
-            className="fixed z-[999999] inset-0 overflow-y-auto"
-          >
-            <div className="flex items-center justify-center min-h-screen">
-              <DialogBackdrop className="fixed inset-0  bg-black/30" />
-              <div className="relative p-4 w-full max-w-4xl md:h-auto h-full">
-                <div className="relative shadow-lg bg-[#36393f] ">
-                  <div className="flex justify-between items-center p-5 rounded-t bg-[#2b2d31]">
-                    <h3
-                      className="text-xl font-medium text-white uppercase"
-                      style={{
-                        fontFamily:
-                          "Ginto,system-ui,-apple-system,BlinkMacSystemFont,Helvetica Neue,Helvetica,Arial,sans-serif",
-                      }}
-                    >
-                      get Started with discord package
-                    </h3>
-                    <button
-                      onClick={() => {
-                        localStorage.setItem("showWalkthrough", "true");
-                        setShowWalkthrough(false);
-                      }}
-                      type="button"
-                      className="text-gray-400 bg-transparent hover:bg-[#2f3136] hover:text-gray-200 rounded-lg text-sm p-1.5 ml-auto inline-flex items-center "
-                    >
-                      <svg
-                        className="w-5 h-5"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                        xmlns="http://www.w3.org/2000/svg"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    </button>
-                  </div>
-                  <div className="overflow-y-auto h-[560px] px-5 py-2">
-                    <code className="dark:text-white text-black font-bold">
-                      🎊 Welcome to Discord Package, we hope you enjoy your
-                      visit. Are you interested in a 2 minute walkthrough/guide
-                      to help you get most of the features?
-                    </code>
-
-                    <div className="mt-2">
-                      <Image
-                        src={
-                          process.env.NEXT_PUBLIC_DOMAIN +
-                          "/help/step_by_step.png"
-                        }
-                        alt="steps"
-                        height={550}
-                        width={1000}
-                        unoptimized={true}
-                        style={{
-                          maxWidth: "100%",
-                          height: "auto"
-                        }}></Image>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center p-6 space-x-2 rounded-b bg-[#2b2d31]">
-                    <button
-                      onClick={() => {
-                        setShowWalkthrough(false);
-                        localStorage.setItem("showWalkthrough", "true");
-                        beginWalkthrough();
-                      }}
-                      type="button"
-                      className="button-green text-gray-200 mr-2"
-                    >
-                      Let&apos;s do it!
-                    </button>
-                    <button
-                      onClick={() => {
-                        localStorage.setItem("showWalkthrough", "true");
-                        setShowWalkthrough(false);
-                      }}
-                      type="button"
-                      className="button-cancel text-gray-200"
-                    >
-                      No Thanks
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </Dialog>
-        </Transition>
-      </div>
-
       <ToastContainer
         position="top-right"
         autoClose={false}
@@ -2222,6 +2105,7 @@ export default function Data({ data, demo, loading, percent }: any): ReactElemen
         </div>
       </div>
       {data.archiveContents && <ArchiveContents counts={data.archiveContents} />}
+      {activityFiles?.length > 0 && <ActivityPreview files={activityFiles} />}
       <div className="dashboard-section grid gap-4 md:grid-cols-12">
         <div className="dashboard-card min-w-0 relative group md:col-span-8 md:row-span-2">
           <div

@@ -10,14 +10,12 @@ import { Transition, Dialog, DialogBackdrop } from "@headlessui/react";
 import { ReactElement } from "react";
 import Features from "./json/features.json";
 import EventsJSON from "./json/events.json";
-import { ToastContainer, toast } from "react-toastify";
 import Header from "./Header";
 import BitField from "./utils/Bitfield";
 import Privacy from "./privacy";
 import Alerts from "./Alerts";
 import moment from "moment";
 import chalk from "chalk";
-import { Line } from "rc-progress";
 import { SnackbarProvider } from "notistack";
 import {
   dataExtractedAtom,
@@ -58,6 +56,8 @@ export default function Upload(): ReactElement<any> {
   const [loading, setLoading] = React.useState<String | boolean | null>(null);
   const [saveToDevice, setSaveToDevice] = React.useState<boolean>(false);
   const [percent, setPercent] = React.useState<number>(0);
+  const [archiveReadPercent, setArchiveReadPercent] = React.useState<number | null>(null);
+  const [activityFiles, setActivityFiles] = React.useState<UnzipFile[]>([]);
   const [dataExtracted, setDataExtracted] = useAtom(dataExtractedAtom);
   const [defaultOptions] = useAtom(defaultOptionAtom);
   const [oldSelected, setOldSelected] = useAtom(oldSelectedAtom);
@@ -139,6 +139,8 @@ export default function Upload(): ReactElement<any> {
     setCancel(false);
     setError(null);
     setDragging(false);
+    setPercent(0);
+    setArchiveReadPercent(null);
 
     const fileUploaded = files?.[0];
     if (!fileUploaded) return;
@@ -209,17 +211,33 @@ export default function Upload(): ReactElement<any> {
         }
 
         const fileReader = fileUploaded.stream().getReader();
-        // eslint-disable-next-line no-constant-condition
-        while (true) {
-          const { done, value } = await fileReader.read();
-          if (done) {
-            reader.push(new Uint8Array(0), true);
-            break;
+        setLoading("Reading ZIP");
+        setArchiveReadPercent(fileUploaded.size > 0 ? 0 : null);
+        let bytesRead = 0;
+        try {
+          while (true) {
+            const { done, value } = await fileReader.read();
+            if (done) {
+              reader.push(new Uint8Array(0), true);
+              break;
+            }
+            for (let offset = 0; offset < value.length; offset += 65536) {
+              reader.push(value.subarray(offset, offset + 65536));
+            }
+            bytesRead += value.length;
+            if (fileUploaded.size > 0) {
+              setArchiveReadPercent(Math.floor((bytesRead / fileUploaded.size) * 100));
+            }
           }
-          for (let i = 0; i < value.length; i += 65536) {
-            reader.push(value.subarray(i, i + 65536));
-          }
+        } catch (error) {
+          await fileReader.cancel().catch(() => {});
+          throw error;
+        } finally {
+          fileReader.releaseLock();
         }
+
+        setArchiveReadPercent(null);
+        setLoading("Checking ZIP");
 
         if (isDebug) {
           console.log(
@@ -1983,60 +2001,17 @@ export default function Upload(): ReactElement<any> {
         }
 
         extractData(files, selectedFeatures)
-          .then(async (data) => {
-            setLoading(null);
-            setError(null);
+          .then((data) => {
             data.fakeInfo = false;
             data.archiveContents = countArchiveFiles(archivePaths);
+            if (data.disabledDebugMode) localStorage.setItem("debug", "false");
 
-            setLoading("Rendering Data|||✨ Spicing up things for you ✨");
-            if (data.disabledDebugMode) {
-              toast(
-                <div
-                  style={{
-                    width: "450px",
-                  }}
-                >
-                  <span className="font-bold text-lg text-black dark:text-white">
-                    Slow device detected
-                  </span>
-                  <br />
-                  <span className="text-black dark:text-white">
-                    Heya user, your package took more than 1 minute to load.
-                    Therefore you might be experiencing a slow loading of the
-                    file using debug mode. Therefore, I have disabled debug mode
-                    for you to speed up the loading of your package! To
-                    re-enable it, go on the home page, select settings and then
-                    check the enable debug mode checkbox.
-                  </span>
-                </div>
-              );
-
-              localStorage.setItem("debug", "false");
-              await delay(2000);
-            } else {
-              toast(
-                <div
-                  style={{
-                    width: "300px",
-                  }}
-                >
-                  <span className="font-bold text-lg text-black dark:text-white">
-                    ✨ Data extracted Successfully ✨
-                  </span>
-                  <br />
-                  <span className="text-black dark:text-white">
-                    Your data is currently being rendered, you may experience a
-                    some lag. If you encounter issues please join our Discord
-                    server and let us know.
-                  </span>
-                </div>
-              );
-              await delay(1000);
-            }
-
+            setActivityFiles(files.filter((file) =>
+              /^Activity\/(modeling|reporting|tns)\/events-[^/]+\.json(?:l)?$/i.test(file.name)
+            ));
             setDataExtracted(data);
             setLoading(null);
+            setError(null);
           })
           .catch((err) => {
             if (isDebug) console.log(err);
@@ -2049,36 +2024,32 @@ export default function Upload(): ReactElement<any> {
           });
       }
 
-      startUpload(fileUploaded);
-    } else {
-      if (fileUploaded.type === "application/json" || (!fileUploaded.type && extension === "json")) {
-        setPercent(100);
-        setLoading("Loading JSON|||✨ Rendering Data ✨");
+      void startUpload(fileUploaded).catch(() => {
+        setArchiveReadPercent(null);
+        setLoading(null);
+        setError("The ZIP could not be read. Try selecting the archive again.");
+      });
+    } else if (fileUploaded.type === "application/json" || (!fileUploaded.type && extension === "json")) {
+      setLoading("Reading saved dashboard");
 
-        var readFile_ = new FileReader();
-        readFile_.onload = function (e: any) {
-          var content = e.target.result;
-          var data = JSON.parse(content);
-
-          if (data) {
-            if (data.dataFile) {
-              setLoading(null);
-              setError(null);
-              setDataExtracted(data);
-            } else {
-              setLoading(null);
-              setError("The JSON file you have uploaded is not valid");
-            }
-          } else {
-            setLoading(null);
-            setError("The JSON file you have uploaded is corrupted");
+      void fileUploaded.text()
+        .then((text) => {
+          const data = JSON.parse(text);
+          if (!data?.dataFile) {
+            setError("This JSON file is not a saved dashboard.");
+            return;
           }
-        };
-        readFile_.readAsText(fileUploaded);
-      } else setError("Only ZIP and JSON files are supported");
+          setActivityFiles([]);
+          setDataExtracted(data);
+        })
+        .catch(() => setError("This JSON file could not be read. Choose a valid saved dashboard and try again."))
+        .finally(() => setLoading(null));
+    } else {
+      setError("Choose a Discord export (.zip) or a saved dashboard (.json).");
     }
   };
 
+  const importProgress = archiveReadPercent ?? (percent > 0 ? percent : undefined);
 
 
   return dataExtracted ? (
@@ -2090,22 +2061,13 @@ export default function Upload(): ReactElement<any> {
       }
     >
       <SnackbarProvider>
-        <DynamicComponent data={dataExtracted} demo={false} loading={loading} percent={percent} />
+        <DynamicComponent data={dataExtracted} demo={false} loading={loading} percent={percent} activityFiles={activityFiles} />
       </SnackbarProvider>
     </Suspense>
   ) : (
     <div className="home-page flex min-h-screen flex-col">
       <Header />
       <Alerts />
-      <ToastContainer
-        position="top-right"
-        autoClose={false}
-        newestOnTop={false}
-        closeOnClick
-        rtl={false}
-        pauseOnFocusLoss
-        draggable
-      />
       <Transition
         show={showLargeModal}
         enter="transition-opacity delay-200 duration-200"
@@ -2117,19 +2079,20 @@ export default function Upload(): ReactElement<any> {
         as="div"
       >
         <Dialog
+          aria-label="Customize import options"
           onClose={() => {
             setSelectedFeatures(oldSelected ? oldSelected : defaultOptions);
             setShowLargeModal(false);
           }}
           className="fixed z-[999999] inset-0 overflow-y-auto"
         >
-          <div className="flex items-center justify-center min-h-screen">
+          <div className="flex min-h-dvh items-center justify-center p-3 sm:p-5">
             <DialogBackdrop className="fixed inset-0  bg-black/30" />
-            <div className="relative p-4 w-full max-w-7xl md:h-auto h-full">
-              <div className="relative shadow-lg bg-[#36393f] ">
-                <div className="flex justify-between items-center p-5 rounded-t bg-[#2b2d31]">
+            <div className="relative w-full max-w-4xl">
+              <div className="dashboard-card relative flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden p-0! sm:max-h-[calc(100dvh-2.5rem)]">
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--dashboard-border)] px-4 py-3 sm:px-6">
                   <h3
-                    className="text-xl font-medium text-white uppercase"
+                    className="dashboard-heading"
                     style={{
                       fontFamily:
                         "Ginto,system-ui,-apple-system,BlinkMacSystemFont,Helvetica Neue,Helvetica,Arial,sans-serif",
@@ -2143,18 +2106,8 @@ export default function Upload(): ReactElement<any> {
                           setShowLargeModal(false);
                           setSelectedFeatures(defaultOptions);
                           localStorage.removeItem("defaultOptions");
-
-                          toast.success("Successfully set options to default", {
-                            position: "top-right",
-                            autoClose: 3000,
-                            hideProgressBar: false,
-                            closeOnClick: true,
-                            pauseOnHover: true,
-                            draggable: true,
-                            progress: undefined,
-                          });
                         }}
-                        className="cursor-pointer text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 text-sm font-sans ml-2 font-bold"
+                        className="cursor-pointer text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-800 dark:text-gray-200 text-sm font-sans ml-2 font-bold"
                       >
                         Reset to default
                       </span>
@@ -2170,7 +2123,8 @@ export default function Upload(): ReactElement<any> {
                       setShowLargeModal(false);
                     }}
                     type="button"
-                    className="text-gray-400 bg-transparent hover:bg-[#2f3136] hover:text-gray-200 rounded-lg text-sm p-1.5 ml-auto inline-flex items-center "
+                    aria-label="Close import options"
+                    className="home-nav-action ml-auto inline-flex items-center"
                   >
                     <svg
                       className="w-5 h-5"
@@ -2187,8 +2141,8 @@ export default function Upload(): ReactElement<any> {
                   </button>
                 </div>
 
-                <div className="overflow-y-auto h-[560px]">
-                  <div className="space-y-6 md:p-5 sm:p-3 lg:p-6 p-1">
+                <div className="min-h-0 overflow-y-auto">
+                  <div className="space-y-5 px-4 py-4 sm:px-6">
                     {[
                       [
                         "user",
@@ -2203,7 +2157,7 @@ export default function Upload(): ReactElement<any> {
                         return (
                           <div key={i}>
                             <details className="cursor-pointer">
-                              <summary className="font-bold uppercase text-gray-200">
+                              <summary className="font-bold uppercase text-gray-800 dark:text-gray-200">
                                 {item}
 
                                 <svg
@@ -2264,7 +2218,7 @@ export default function Upload(): ReactElement<any> {
                                         .split(" ")
                                         .join("")
                                         .toLowerCase()}
-                                      className="ml-4 text-sm font-medium text-gray-200"
+                                      className="ml-4 text-sm font-medium text-gray-800 dark:text-gray-200"
                                     >
                                       {
                                         (Utils.classifyOBJ(Features) as any)[
@@ -2331,7 +2285,7 @@ export default function Upload(): ReactElement<any> {
                                             .split(" ")
                                             .join("")
                                             .toLowerCase()}
-                                          className="ml-4 text-sm font-medium text-gray-200"
+                                          className="ml-4 text-sm font-medium text-gray-800 dark:text-gray-200"
                                         >
                                           {item_}
                                         </label>
@@ -2347,7 +2301,7 @@ export default function Upload(): ReactElement<any> {
                     ]}
                     <div>
                       <details className="cursor-pointer">
-                        <summary className="font-bold uppercase text-gray-200">
+                        <summary className="font-bold uppercase text-gray-800 dark:text-gray-200">
                           Statistics{" "}
                           <svg
                             className="control-icon control-icon-expand"
@@ -2376,7 +2330,7 @@ export default function Upload(): ReactElement<any> {
                                   statistics: [],
                                 });
                               }}
-                              className="cursor-pointer hover:text-gray-200"
+                              className="cursor-pointer hover:text-gray-800 dark:text-gray-200"
                             >
                               unselect all
                             </span>
@@ -2388,7 +2342,7 @@ export default function Upload(): ReactElement<any> {
                                   statistics: Object.keys(EventsJSON.events),
                                 });
                               }}
-                              className="cursor-pointer hover:text-gray-200"
+                              className="cursor-pointer hover:text-gray-800 dark:text-gray-200"
                             >
                               select all
                             </span>
@@ -2402,7 +2356,7 @@ export default function Upload(): ReactElement<any> {
                                   statistics: EventsJSON.defaultEvents,
                                 });
                               }}
-                              className="cursor-pointer hover:text-gray-200"
+                              className="cursor-pointer hover:text-gray-800 dark:text-gray-200"
                             >
                               important events
                             </span>
@@ -2448,7 +2402,7 @@ export default function Upload(): ReactElement<any> {
                                   e.target.previousElementSibling.click();
                                 }}
                                 htmlFor={item.split(" ").join("").toLowerCase()}
-                                className="ml-4 text-sm font-medium text-gray-200"
+                                className="ml-4 text-sm font-medium text-gray-800 dark:text-gray-200"
                               >
                                 {item}
                               </label>
@@ -2460,7 +2414,7 @@ export default function Upload(): ReactElement<any> {
                   </div>{" "}
                 </div>
 
-                <div className="lg:p-6 md:p-6 sm:p-6 p-3 rounded-b bg-[#2b2d31]">
+                <div className="shrink-0 border-t border-[var(--dashboard-border)] px-4 py-3 sm:px-6">
                   <div className="flex items-center cursor-pointer mb-4">
                     <input
                       onChange={() => {
@@ -2489,7 +2443,7 @@ export default function Upload(): ReactElement<any> {
                         e.target.previousElementSibling.click();
                       }}
                       htmlFor={"defaultOptions_enabled"}
-                      className="pl-2 text-white font-mono"
+                      className="pl-2 text-gray-900 dark:text-white font-mono"
                       style={{
                         fontSize: "18px",
                       }}
@@ -2517,22 +2471,9 @@ export default function Upload(): ReactElement<any> {
                             JSON.stringify(selectedFeatures)
                           );
                         }
-                        toast.success(
-                          "Successfully saved options" +
-                          (savetodevice ? " to device" : ""),
-                          {
-                            position: "top-right",
-                            autoClose: 3000,
-                            hideProgressBar: false,
-                            closeOnClick: true,
-                            pauseOnHover: true,
-                            draggable: true,
-                            progress: undefined,
-                          }
-                        );
                       }}
                       type="button"
-                      className="button-green text-gray-200"
+                      className="dashboard-action"
                     >
                       Save
                     </button>
@@ -2544,7 +2485,7 @@ export default function Upload(): ReactElement<any> {
                         setShowLargeModal(false);
                       }}
                       type="button"
-                      className="button-cancel text-gray-200"
+                      className="dashboard-action dashboard-action-secondary"
                     >
                       Cancel
                     </button>
@@ -2555,8 +2496,8 @@ export default function Upload(): ReactElement<any> {
           </div>
         </Dialog>
       </Transition>
-      <main className="home-container flex flex-1 flex-col justify-center py-10 sm:py-16">
-        <div className="grid items-center gap-8 lg:grid-cols-2 lg:gap-12">
+      <main className="home-container flex flex-1 flex-col justify-center py-6 sm:py-16">
+        <div className="grid items-center gap-5 sm:gap-8 lg:grid-cols-2 lg:gap-12">
           <section className="home-intro">
             <h1 className="home-title">Explore your Discord data</h1>
             <p className="home-description">
@@ -2593,14 +2534,22 @@ export default function Upload(): ReactElement<any> {
             </div>
 
             {loading ? (
-              <div className="home-dropzone" aria-busy="true">
+              <div className="home-dropzone">
                 <IconLoader2 size={28} className="animate-spin" aria-hidden="true" />
                 <div role="status">
                   <p className="font-semibold">{typeof loading === "string" ? loading.split("|||")[0] : "Importing…"}</p>
                   {typeof loading === "string" && <p className="home-muted text-sm">{loading.split("|||")[1]}</p>}
                 </div>
-                <div className="w-full max-w-60">
-                  <Line percent={percent} strokeWidth={4} strokeColor="#818cf8" />
+                <div className="grid w-full max-w-64 gap-1">
+                  <progress
+                    className="h-2 w-full accent-indigo-500"
+                    aria-label={archiveReadPercent === null ? "Import progress" : "ZIP read progress"}
+                    max={100}
+                    value={importProgress}
+                  />
+                  {importProgress !== undefined && (
+                    <span className="home-muted text-sm tabular-nums" aria-hidden="true">{importProgress}%</span>
+                  )}
                 </div>
                 {cancel ? (
                   <div className="flex flex-wrap items-center justify-center gap-2">
@@ -2616,13 +2565,14 @@ export default function Upload(): ReactElement<any> {
               <label id="dropzone-label" htmlFor="dropzone-file" className="home-dropzone" data-dragging={dragging}>
                 <span className="home-upload-icon"><IconUpload size={26} aria-hidden="true" /></span>
                 <span className="font-semibold">{dragging ? "Drop the file here" : "Drop your ZIP here"}</span>
-                <span className="dashboard-action">Choose a file</span>
+                <span className="dashboard-action min-h-11 w-full max-w-64 sm:w-auto">Choose a file</span>
                 <span className="home-muted text-sm">Discord export (.zip) or saved dashboard (.json)</span>
                 <input
                   id="dropzone-file"
                   type="file"
                   className="sr-only"
                   accept=".zip,.json"
+                  aria-describedby={error ? "import-error" : undefined}
                   onChange={(event) => {
                     onUpload(event.currentTarget.files);
                     event.currentTarget.value = "";
@@ -2631,7 +2581,7 @@ export default function Upload(): ReactElement<any> {
               </label>
             )}
 
-            {error && <p className="home-error mt-3 text-sm" role="alert">{error}</p>}
+            {error && <p id="import-error" className="home-error mt-3 text-sm" role="alert">{error}</p>}
             <p className="home-muted mt-4 flex items-start gap-2 text-sm">
               <IconShieldCheck size={19} className="shrink-0" aria-hidden="true" />
               <span>Your archive is processed in your browser. Partial ZIP exports work when Account is included.</span>
