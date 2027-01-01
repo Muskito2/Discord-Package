@@ -2,8 +2,13 @@ import { Html, Head, Main, NextScript } from "next/document";
 
 export default function Document() {
   return (
-    <Html>
+    <Html className="dark">
       <Head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: 'try { if (localStorage.getItem("theme") === "light") document.documentElement.classList.remove("dark"); } catch {}',
+          }}
+        />
         {/* google adsense */}
         {/* <script
           async

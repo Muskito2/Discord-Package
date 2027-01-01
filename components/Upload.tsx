@@ -5,6 +5,7 @@
 import React from "react";
 import Utils from "./utils";
 import { countArchiveFiles } from "./data/ArchiveContents";
+import { isPreviewableArchiveFile } from "./data/ArchiveFilePreview";
 import { Unzip, AsyncUnzipInflate, type UnzipFile } from "fflate";
 import { Transition, Dialog, DialogBackdrop, DialogPanel } from "@headlessui/react";
 import { ReactElement } from "react";
@@ -18,17 +19,14 @@ import moment from "moment";
 import chalk from "chalk";
 import { SnackbarProvider } from "notistack";
 import {
-  dataExtractedAtom,
+  importedDashboardAtom,
   defaultOptionAtom,
   selectedFeaturesAtom,
   oldSelectedAtom,
 } from "./atoms/data";
 import { useAtom } from "jotai";
-import dynamic from "next/dynamic";
-import { Suspense } from "react";
 import Link from "next/link";
 import { IconChevronDown, IconLoader2, IconShieldCheck, IconUpload, IconX } from "@tabler/icons-react";
-import Loading from "./Loading";
 import OptionSwitch from "./OptionSwitch";
 
 interface IObjectKeys {
@@ -45,11 +43,6 @@ interface objectInterface extends IObjectKeys {
   guilds?: any;
   other?: any;
 }
-
-const DynamicComponent = dynamic(() => import("./Data"), {
-  ssr: false,
-  loading: () => <SnackbarProvider><Loading skeleton={true} /></SnackbarProvider>,
-});
 
 const featureGroups = Utils.classifyOBJ(Features) as Record<string, string | Record<string, string>>;
 const importGroups = [
@@ -71,8 +64,7 @@ export default function Upload(): ReactElement<any> {
   const [saveToDevice, setSaveToDevice] = React.useState<boolean>(false);
   const [percent, setPercent] = React.useState<number>(0);
   const [archiveReadPercent, setArchiveReadPercent] = React.useState<number | null>(null);
-  const [activityFiles, setActivityFiles] = React.useState<UnzipFile[]>([]);
-  const [dataExtracted, setDataExtracted] = useAtom(dataExtractedAtom);
+  const [importedDashboard, setImportedDashboard] = useAtom(importedDashboardAtom);
   const [defaultOptions] = useAtom(defaultOptionAtom);
   const [oldSelected, setOldSelected] = useAtom(oldSelectedAtom);
   const [selectedFeatures, setSelectedFeatures] = useAtom(selectedFeaturesAtom);
@@ -137,9 +129,7 @@ export default function Upload(): ReactElement<any> {
         }
       }
     }
-  }, [dataExtracted, setSelectedFeatures]);
-
-  const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+  }, [importedDashboard, setSelectedFeatures]);
 
   const [cancel, setCancel] = React.useState<boolean>(false);
   const [showLargeModal, setShowLargeModal] = React.useState<boolean>(false);
@@ -159,11 +149,40 @@ export default function Upload(): ReactElement<any> {
     const fileUploaded = files?.[0];
     if (!fileUploaded) return;
     const extension = fileUploaded.name.split(".").pop()?.toLowerCase();
-    if (
-      fileUploaded.type === "application/zip" ||
-      fileUploaded.type === "application/x-zip-compressed" ||
-      (!fileUploaded.type && extension === "zip")
-    ) {
+    const isZIP = fileUploaded.type === "application/zip"
+      || fileUploaded.type === "application/x-zip-compressed"
+      || (!fileUploaded.type && extension === "zip");
+    const isJSON = fileUploaded.type === "application/json" || (!fileUploaded.type && extension === "json");
+
+    if (!isZIP && !isJSON) {
+      setError("Choose a Discord export (.zip) or a saved dashboard (.json).");
+      return;
+    }
+
+    const dashboardModule = import("./Data").then((module) => module.default, () => null);
+
+    async function openDashboard(data: objectInterface, files: UnzipFile[] = []) {
+      setLoading("Opening dashboard");
+      setPercent(100);
+
+      const Dashboard = await dashboardModule;
+      if (Dashboard) {
+        setImportedDashboard({
+          Dashboard,
+          data,
+          activityFiles: files.filter(({ name }) =>
+            /^Activity\/(modeling|reporting|tns)\/events-[^/]+\.json(?:l)?$/i.test(name)
+          ),
+          previewFiles: files.filter(({ name }) => isPreviewableArchiveFile(name)),
+        });
+      } else {
+        setError("The dashboard could not be loaded. Try selecting the file again.");
+      }
+
+      setLoading(null);
+    }
+
+    if (isZIP) {
       // eslint-disable-next-line
       async function startUpload(fileUploaded: File) {
         const isDebug = localStorage.getItem("debug") === "true";
@@ -178,10 +197,10 @@ export default function Upload(): ReactElement<any> {
             chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
             `  ${chalk.yellow(`Loading in Debug Mode`)}`
           );
-          await delay(2000);
+
         } else {
           setLoading("Loading Your Package");
-          await delay(2000);
+
         }
         const reader = new Unzip();
         if (isDebug)
@@ -220,7 +239,7 @@ export default function Upload(): ReactElement<any> {
             chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
             `  ${chalk.yellow(`Initializing file reader`)}`
           );
-          await delay(50);
+
           setLoading("Loading Package|||Initializing file reader");
         }
 
@@ -251,6 +270,7 @@ export default function Upload(): ReactElement<any> {
         }
 
         setArchiveReadPercent(null);
+        setPercent(1);
         setLoading("Checking ZIP");
 
         if (isDebug) {
@@ -259,9 +279,9 @@ export default function Upload(): ReactElement<any> {
             chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
             `  ${chalk.yellow(`Checking package validity`)}`
           );
-          await delay(50);
+
           setLoading("Loading Package|||Checking for Valid Package");
-        } else await delay(100);
+        }
 
         const accountPath = "Account/user.json";
         const hasRootAccount = files.some((file) => file.name === accountPath);
@@ -347,7 +367,6 @@ export default function Upload(): ReactElement<any> {
               },
             },
           };
-          setDataExtracted({ ...data });
 
           setPercent(2);
           if (isDebug)
@@ -361,13 +380,13 @@ export default function Upload(): ReactElement<any> {
           setLoading("Loading User Information|||");
 
           if (isDebug) {
-            await delay(1000);
+
             console.log(
               chalk.bold.blue(`[DEBUG] `) +
               chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
               `  ${chalk.yellow(`Parsing Account/user.json`)}`
             );
-          } else await delay(100);
+          }
 
           const userInformationData = JSON.parse(
             await Utils.readFile(accountPath, files)
@@ -398,7 +417,7 @@ export default function Upload(): ReactElement<any> {
             );
 
             setLoading("Loading User Information|||Loading Main Information");
-          } else await delay(100);
+          }
 
           setPercent(6);
           if (userInformationData.id) {
@@ -462,7 +481,6 @@ export default function Upload(): ReactElement<any> {
                 `  ${chalk.yellow(`Loaded user premium until`)}`
               );
           }
-          setDataExtracted({ ...data });
 
           if (isDebug) {
             console.log(
@@ -470,11 +488,11 @@ export default function Upload(): ReactElement<any> {
               chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
               `  ${chalk.yellow(`Preparing to load settings`)}`
             );
-            await delay(400);
+
             setLoading(
               "Loading User Information|||Loading Setting Information"
             );
-          } else await delay(100);
+          }
           setPercent(11);
 
           if (!isDebug) setLoading("Loading User Settings|||");
@@ -523,9 +541,9 @@ export default function Upload(): ReactElement<any> {
               chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
               `  ${chalk.yellow(`Loading setting Frecency`)}`
             );
-            await delay(700);
+
             setLoading("Loading User Information|||Loading Setting Frecency");
-          } else await delay(100);
+          }
           setPercent(13);
 
           if (
@@ -565,17 +583,16 @@ export default function Upload(): ReactElement<any> {
               }
             }
           }
-          setDataExtracted({ ...data });
 
           setPercent(15);
 
           if (options.connections) {
             if (isDebug) {
               setLoading("Loading User Information|||Loading User Connections");
-              await delay(600);
+
             } else {
               setLoading("Loading User Connections|||");
-              await delay(100);
+
             }
 
             if (
@@ -609,7 +626,6 @@ export default function Upload(): ReactElement<any> {
               }
             }
           }
-          setDataExtracted({ ...data });
 
           if (isDebug)
             console.log(
@@ -620,10 +636,10 @@ export default function Upload(): ReactElement<any> {
           setPercent(20);
           if (isDebug) {
             setLoading("Loading User Information|||Loading User Payments");
-            await delay(700);
+
           } else {
             setLoading("Loading User Payments|||");
-            await delay(100);
+
           }
 
           if (
@@ -692,7 +708,6 @@ export default function Upload(): ReactElement<any> {
                 );
             }
           }
-          setDataExtracted({ ...data });
 
           setPercent(22);
           if (isDebug) {
@@ -702,8 +717,8 @@ export default function Upload(): ReactElement<any> {
               `  ${chalk.yellow(`Loaded user information`)}`
             );
             setLoading("Loading User Information|||Loaded User Information");
-            await delay(2000);
-          } else await delay(100);
+
+          }
           const messagesREGEX = /^Messages\/(c)?([0-9]{16,32})\/channel\.json$/;
           const channelsIDFILE = files.filter((file) => messagesREGEX.test(file.name));
 
@@ -724,7 +739,7 @@ export default function Upload(): ReactElement<any> {
                   `Preparing to load messages [Messages/index.json]`
                 )}`
               );
-            } else await delay(100);
+            }
 
             setPercent(27);
             const userMessages = JSON.parse(
@@ -762,8 +777,8 @@ export default function Upload(): ReactElement<any> {
 
             if (isDebug) {
               setLoading("Loading Messages|||Scanning Messages");
-              await delay(600);
-            } else await delay(100);
+
+            }
 
             setPercent(32);
 
@@ -873,8 +888,8 @@ export default function Upload(): ReactElement<any> {
 
             if (isDebug) {
               setLoading("Loading Messages|||Finished Message Scan");
-              await delay(600);
-            } else await delay(100);
+
+            }
 
             setPercent(34);
             if (messagesRead === 0)
@@ -889,7 +904,7 @@ export default function Upload(): ReactElement<any> {
 
             setPercent(35);
             if (isDebug) {
-              await delay(700);
+
               console.log(
                 chalk.bold.blue(`[DEBUG] `) +
                 chalk.bold.cyan(`[${moment(Date.now()).format("h:mm:ss a")}]`) +
@@ -897,7 +912,7 @@ export default function Upload(): ReactElement<any> {
                   `Preparing to load Channels (Channels, DMs, Groups)`
                 )}`
               );
-            } else await delay(100);
+            }
 
             // Optimization: Process channels once
             const analyzeChannel = (channel: any) => {
@@ -1109,7 +1124,7 @@ export default function Upload(): ReactElement<any> {
                   `  ${chalk.yellow(`Calculating top channels`)}`
                 );
                 setLoading("Loading Messages|||Calculating top Channels");
-              } else await delay(100);
+              }
 
               data.messages.topChannels = analyzedChannels
                 .filter((c) => c.hasGuild)
@@ -1134,7 +1149,7 @@ export default function Upload(): ReactElement<any> {
                   `  ${chalk.yellow(`Loading top DMs`)}`
                 );
                 setLoading("Loading Messages|||Calculating top DMs");
-              } else await delay(100);
+              }
 
               data.messages.topDMs = analyzedChannels
                 .filter((c) => c.isDM && c.name.includes("Direct Message with"))
@@ -1157,7 +1172,7 @@ export default function Upload(): ReactElement<any> {
                   `  ${chalk.yellow(`Loading top Guilds`)}`
                 );
                 setLoading("Loading Messages|||Calculating top Guilds");
-              } else await delay(100);
+              }
 
               const guildsMap = new Map();
 
@@ -1249,7 +1264,7 @@ export default function Upload(): ReactElement<any> {
                   `  ${chalk.yellow(`Loading top Group DMs`)}`
                 );
                 setLoading("Loading Messages|||Calculating top Group DMs");
-              } else await delay(100);
+              }
 
               data.messages.topGroupDMs = analyzedChannels
                 .filter((c) => c.isGroupDM)
@@ -1263,7 +1278,6 @@ export default function Upload(): ReactElement<any> {
                 );
             }
 
-
             if (options.messages.characterCount) {
               setPercent(52);
               if (isDebug) {
@@ -1273,8 +1287,8 @@ export default function Upload(): ReactElement<any> {
                   `  ${chalk.yellow(`Calculating character count & message count`)}`
                 );
                 setLoading("Loading Messages|||Getting your character Count");
-                await delay(700);
-              } else await delay(100);
+
+              }
 
               let charCount = 0;
               let msgCount = 0;
@@ -1300,8 +1314,8 @@ export default function Upload(): ReactElement<any> {
                   )}`
                 );
                 setLoading("Loading Messages|||Getting your oldest messages");
-                await delay(700);
-              } else await delay(100);
+
+              }
 
               const oldestInTotal = analyzedChannels
                 .filter((c) => c.oldestMessages)
@@ -1332,7 +1346,7 @@ export default function Upload(): ReactElement<any> {
                   ) +
                   `  ${chalk.yellow(`Loading your attachment Count`)}`
                 );
-              } else await delay(100);
+              }
 
               setPercent(58);
               const oldestInChannel = analyzedChannels
@@ -1363,7 +1377,7 @@ export default function Upload(): ReactElement<any> {
                   `  ${chalk.yellow(`Loading your mention Count`)}`
                 );
                 setLoading("Loading Messages|||Getting your mention Count");
-              } else await delay(100);
+              }
 
               setPercent(62);
               const top: any = {
@@ -1395,7 +1409,7 @@ export default function Upload(): ReactElement<any> {
             }
 
             if (options.messages.topEmojis) {
-              if (isDebug) await delay(700);
+
               setPercent(68);
               if (isDebug) {
                 console.log(
@@ -1406,7 +1420,7 @@ export default function Upload(): ReactElement<any> {
                   `  ${chalk.yellow(`Calculating your top emojis`)}`
                 );
                 setLoading("Loading Messages|||Getting your top emojis");
-              } else await delay(100);
+              }
 
               const oldestInChannel = channels
                 .map((channel) => {
@@ -1469,7 +1483,7 @@ export default function Upload(): ReactElement<any> {
             }
 
             if (options.messages.topCustomEmojis) {
-              if (isDebug) await delay(700);
+
               setPercent(70);
               if (isDebug) {
                 console.log(
@@ -1480,7 +1494,7 @@ export default function Upload(): ReactElement<any> {
                   `  ${chalk.yellow(`Calculating your top custom emojis`)}`
                 );
                 setLoading("Loading Messages|||Getting your top custom emojis");
-              } else await delay(100);
+              }
 
               const oldestInChannel = channels
                 .map((channel) => {
@@ -1626,8 +1640,8 @@ export default function Upload(): ReactElement<any> {
             if (options.other.favoriteWords) {
               if (isDebug) {
                 setLoading("Loading Messages|||Calculating your favorite words");
-                await delay(600);
-              } else await delay(100);
+
+              }
               setPercent(74);
 
               data.messages.favoriteWords = Utils.getFavoriteWords(words).slice(
@@ -1649,8 +1663,8 @@ export default function Upload(): ReactElement<any> {
             if (options.other.showCurseWords) {
               if (isDebug) {
                 setLoading("Loading Messages|||Calculating your curse words");
-                await delay(700);
-              } else await delay(100);
+
+              }
               setPercent(76);
 
               const curseWords = Utils.getCursedWords(
@@ -1673,8 +1687,8 @@ export default function Upload(): ReactElement<any> {
               setPercent(77);
               if (isDebug) {
                 setLoading("Loading Messages|||Calculating your general links");
-                await delay(600);
-              } else await delay(100);
+
+              }
 
               const links = Utils.getTopLinks(words);
               data.messages.topLinks = links.slice(0, 1000);
@@ -1694,8 +1708,8 @@ export default function Upload(): ReactElement<any> {
               setPercent(79);
               if (isDebug) {
                 setLoading("Loading Messages|||Calculating your Discord links");
-                await delay(700);
-              } else await delay(100);
+
+              }
 
               const discordLink = Utils.getDiscordLinks(words).slice(0, 1000);
               data.messages.topDiscordLinks = discordLink;
@@ -1714,7 +1728,7 @@ export default function Upload(): ReactElement<any> {
               setPercent(80);
               if (isDebug) {
                 setLoading("Loading Messages|||Calculating your top emojis");
-                await delay(100);
+
               }
 
               const globalTopEmojisMap: any = {};
@@ -1749,7 +1763,7 @@ export default function Upload(): ReactElement<any> {
               setPercent(81);
               if (isDebug) {
                 setLoading("Loading Messages|||Calculating your top custom emojis");
-                await delay(100);
+
               }
 
               const globalTopCustomEmojisMap: any = {};
@@ -1781,8 +1795,6 @@ export default function Upload(): ReactElement<any> {
             }
           }
 
-          setDataExtracted({ ...data });
-
           if (options.guilds && archivePaths.has("Servers/index.json")) {
             setPercent(82);
             if (isDebug)
@@ -1804,8 +1816,8 @@ export default function Upload(): ReactElement<any> {
                 `  ${chalk.yellow(`Scanning [Servers/index.json]`)}`
               );
               setLoading("Loading Guilds|||");
-              await delay(2000);
-            } else await delay(100);
+
+            }
 
             const guilds = JSON.parse(
               await Utils.readFile("Servers/index.json", files)
@@ -1813,8 +1825,8 @@ export default function Upload(): ReactElement<any> {
             data.guilds = guilds;
             if (isDebug) {
               setLoading("Loading Guilds|||Loaded Guilds");
-              await delay(700);
-            } else await delay(100);
+
+            }
 
             setPercent(84);
 
@@ -1829,7 +1841,6 @@ export default function Upload(): ReactElement<any> {
                 )}`
               );
           }
-          setDataExtracted({ ...data });
 
           if (options.bots) {
             setPercent(86);
@@ -1842,15 +1853,14 @@ export default function Upload(): ReactElement<any> {
                 `  ${chalk.yellow(`Loading your Discord bots`)}`
               );
 
-            if (isDebug) await delay(2000);
             setLoading("Loading User Bots|||");
 
             if (isDebug) {
               setLoading("Loading User Bots|||Scanning Bots");
-              await delay(600);
+
             } else {
               setLoading("Loading Your Bots");
-              await delay(1000);
+
             }
 
             const bots = files.filter(
@@ -1862,10 +1872,9 @@ export default function Upload(): ReactElement<any> {
             if (bots.length) {
               if (isDebug) {
                 setLoading("Loading User Bots|||Bots Found");
-                await delay(1000);
-              } else await delay(100);
 
-              if (isDebug) await delay(700);
+              }
+
               const botsArr: Array<any> = [];
               for (let i = 0; i < bots.length; i++) {
                 const bot = JSON.parse(
@@ -1887,8 +1896,8 @@ export default function Upload(): ReactElement<any> {
               }
               if (isDebug) {
                 setLoading("Loading User Bots|||Loaded Bots");
-                await delay(700);
-              } else await delay(100);
+
+              }
 
               data.bots = botsArr;
               if (isDebug)
@@ -1902,11 +1911,10 @@ export default function Upload(): ReactElement<any> {
             } else {
               if (isDebug) {
                 setLoading("Loading User Bots|||Bots not Found");
-                await delay(700);
+
               }
             }
           }
-          setDataExtracted({ ...data });
 
           if (isDebug)
             console.log(
@@ -1916,7 +1924,7 @@ export default function Upload(): ReactElement<any> {
             );
 
           if (!isDebug) setLoading("Loading Your Flags");
-          await delay(1000);
+
           setPercent(88);
 
           if (userInformationData.flags && options.user.badges) {
@@ -1947,12 +1955,10 @@ export default function Upload(): ReactElement<any> {
 
             data.user.badges = badges;
           }
-          setDataExtracted({ ...data });
 
           setPercent(90);
           if (options.statistics.length) {
-            setPercent(100);
-            if (isDebug) await delay(1000);
+
             setLoading("Loading Analytics|||Initializing Files");
             if (isDebug)
               console.log(
@@ -1962,7 +1968,7 @@ export default function Upload(): ReactElement<any> {
                 ) +
                 `  ${chalk.yellow(`Calculating your analytics`)}`
               );
-            if (isDebug) await delay(2000);
+
             const statistics: any = await Utils.readAnalyticsFile(
               files.find((file: any) =>
                 /Activity\/analytics\/events-[0-9]{4}-[0-9]{5}-of-[0-9]{5}\.json/.test(
@@ -1989,7 +1995,6 @@ export default function Upload(): ReactElement<any> {
               );
             }
           }
-          setDataExtracted({ ...data });
 
           if (isDebug)
             console.log(
@@ -2020,12 +2025,7 @@ export default function Upload(): ReactElement<any> {
             data.archiveContents = countArchiveFiles(archivePaths);
             if (data.disabledDebugMode) localStorage.setItem("debug", "false");
 
-            setActivityFiles(files.filter((file) =>
-              /^Activity\/(modeling|reporting|tns)\/events-[^/]+\.json(?:l)?$/i.test(file.name)
-            ));
-            setDataExtracted(data);
-            setLoading(null);
-            setError(null);
+            return openDashboard(data, files);
           })
           .catch((err) => {
             if (isDebug) console.log(err);
@@ -2043,7 +2043,7 @@ export default function Upload(): ReactElement<any> {
         setLoading(null);
         setError("The ZIP could not be read. Try selecting the archive again.");
       });
-    } else if (fileUploaded.type === "application/json" || (!fileUploaded.type && extension === "json")) {
+    } else {
       setLoading("Reading saved dashboard");
 
       void fileUploaded.text()
@@ -2053,33 +2053,29 @@ export default function Upload(): ReactElement<any> {
             setError("This JSON file is not a saved dashboard.");
             return;
           }
-          setActivityFiles([]);
-          setDataExtracted(data);
+          return openDashboard(data);
         })
         .catch(() => setError("This JSON file could not be read. Choose a valid saved dashboard and try again."))
         .finally(() => setLoading(null));
-    } else {
-      setError("Choose a Discord export (.zip) or a saved dashboard (.json).");
     }
   };
 
   const allStatisticsSelected = selectedFeatures.statistics?.length === statisticEntries.length;
-  const importProgress = archiveReadPercent ?? (percent > 0 ? percent : undefined);
+  const importProgress = archiveReadPercent !== null
+    ? Math.floor(archiveReadPercent * 0.35)
+    : percent > 0 ? 35 + Math.floor(percent * 0.64) : undefined;
 
+  if (importedDashboard) {
+    const { Dashboard, data, activityFiles, previewFiles } = importedDashboard;
 
-  return dataExtracted ? (
-    <Suspense
-      fallback={
-        <SnackbarProvider>
-          <Loading skeleton={true} />
-        </SnackbarProvider>
-      }
-    >
+    return (
       <SnackbarProvider>
-        <DynamicComponent data={dataExtracted} demo={false} loading={loading} percent={percent} activityFiles={activityFiles} />
+        <Dashboard data={data} demo={false} activityFiles={activityFiles} previewFiles={previewFiles} />
       </SnackbarProvider>
-    </Suspense>
-  ) : (
+    );
+  }
+
+  return (
     <div className="home-page flex min-h-screen flex-col">
       <Header />
       <Alerts />
@@ -2291,7 +2287,7 @@ export default function Upload(): ReactElement<any> {
               <div className="grid w-full max-w-64 gap-1">
                 <progress
                   className="h-2 w-full accent-indigo-500"
-                  aria-label={archiveReadPercent === null ? "Import progress" : "ZIP read progress"}
+                  aria-label="Import progress"
                   max={100}
                   value={importProgress}
                 />

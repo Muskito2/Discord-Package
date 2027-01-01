@@ -37,10 +37,13 @@ export function SettingsDialog({ open, onClose, showDebug = false }: {
       <Dialog onClose={onClose} className="fixed inset-0 z-[999999] overflow-y-auto">
         <div className="flex min-h-dvh items-center justify-center p-3 sm:p-5">
           <DialogBackdrop className="fixed inset-0 bg-black/55 backdrop-blur-xs" />
-          <DialogPanel className="import-options-panel relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden">
-            <header className="flex shrink-0 items-center justify-between gap-2 px-4 py-3 sm:px-5">
-              <DialogTitle className="text-xl font-semibold tracking-tight">Settings</DialogTitle>
-              <button type="button" className="home-nav-action" onClick={onClose} aria-label="Close settings">
+          <DialogPanel className="import-options-panel settings-panel relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-md flex-col overflow-hidden">
+            <header className="settings-panel-header flex shrink-0 items-center justify-between gap-2 px-4 py-3 sm:px-5">
+              <div className="flex items-center gap-3">
+                <span className="settings-panel-icon"><IconSettings size={19} aria-hidden="true" /></span>
+                <DialogTitle className="text-xl font-semibold tracking-tight">Settings</DialogTitle>
+              </div>
+              <button type="button" className="home-nav-action settings-close" onClick={onClose} aria-label="Close settings">
                 <IconX size={20} aria-hidden="true" />
               </button>
             </header>

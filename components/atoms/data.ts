@@ -1,8 +1,14 @@
 import Utils from "../utils";
 import { atom } from "jotai";
+import type { UnzipFile } from "fflate";
 import EventsJSON from "../json/events.json";
 
-export const dataExtractedAtom = atom<any>(null);
+export const importedDashboardAtom = atom<{
+  Dashboard: typeof import("../Data").default;
+  data: Record<string, any>;
+  activityFiles: UnzipFile[];
+  previewFiles: UnzipFile[];
+} | null>(null);
 
 export const oldSelectedAtom = atom<any>(null);
 

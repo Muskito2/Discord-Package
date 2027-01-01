@@ -5,18 +5,14 @@ import "./styles/skeleton.scss";
 import "tippy.js";
 import "tippy.js/dist/tippy.css";
 import "tippy.js/animations/scale.css";
-import React, { useEffect } from "react";
-import Loading from "../components/Loading";
+import { useEffect } from "react";
 import { useRouter } from "next/router";
 import { AppProps } from "next/app";
-import { SnackbarProvider } from "notistack";
 import * as ga from "../lib/ga";
 import ErrorBoundary from "components/error/errorBoundary";
 
 export default function MyApp({ Component, pageProps }: AppProps) {
-  const [loading, setLoading] = React.useState(true);
-
-  React.useEffect(() => {
+  useEffect(() => {
     if (!localStorage.getItem("theme")) {
       localStorage.setItem("theme", "dark");
     }
@@ -25,25 +21,10 @@ export default function MyApp({ Component, pageProps }: AppProps) {
       localStorage.setItem("debug", "true");
     }
 
-    if (
-      localStorage.theme === "dark" ||
-      (!("theme" in localStorage) &&
-        window.matchMedia("(prefers-color-scheme: dark)").matches)
-    ) {
-      document.documentElement.classList.add("dark");
-    } else {
-      document.documentElement.classList.remove("dark");
-    }
-
     if (window.location.href.includes("demo=true")) {
-      document.body.innerHTML = `<div class="sp"><div class="sp1"></div><div class="sp2"></div></div><div class="flex items-center justify-center dark:text-white text-gray-900 text-xl font-mono font-bold">Redirecting you to demo page, stay tight!</div>`;
-
-      window.location.href = "/demo";
+      window.location.replace("/demo");
     }
 
-    setTimeout(() => {
-      setLoading(false);
-    }, 1000);
     console.log(
       "%c🚀 Welcome to Discord Package 🚀\nPlease Report bugs to @peterhanania",
       "font-size: 1.5rem; font-weight: bold; color: #fff; background: #000; padding: 0.5rem;"
@@ -73,13 +54,7 @@ export default function MyApp({ Component, pageProps }: AppProps) {
 
   return (
     <ErrorBoundary>
-      {loading ? (
-        <SnackbarProvider>
-          <Loading skeleton={false} />
-        </SnackbarProvider>
-      ) : (
-        <Component {...pageProps} />
-      )}
+      <Component {...pageProps} />
     </ErrorBoundary>
   );
 }

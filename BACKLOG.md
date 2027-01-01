@@ -1,4 +1,5 @@
-# Backlog de la refonte UI
+=
+ # Backlog de la refonte UI
 
 Donner à Discord Package Explorer une interface sombre par défaut, avec des surfaces gris ardoise, un accent bleu-violet et des coins arrondis. S'inspirer de Bootstrap pour la grille, les espacements, les boutons et les cartes, et de Discord pour l'ambiance visuelle.
 
@@ -23,6 +24,8 @@ Donner à Discord Package Explorer une interface sombre par défaut, avec des su
 - [x] Harmoniser les cartes de statistiques et adapter le graphique d'activité aux thèmes clair et sombre, y compris les axes et les infobulles. Masquer les classements de messages quand l'archive ne contient pas de messages.
 - [ ] Harmoniser les réglages, les fenêtres de dialogue, les notifications et les écrans de chargement.
 - [x] Utiliser le même panneau de réglages sur l'accueil et le tableau de bord, avec un choix de thème au clavier et un interrupteur de débogage sur l'accueil.
+- [x] Afficher l'accueil sans écran d'attente forcé. Garder la progression dans la zone d'import jusqu'à ce que les données et les sections du tableau de bord soient prêtes.
+- [x] Harmoniser les survols des réglages et les couleurs du panneau des serveurs dans les deux thèmes.
 - [x] Aligner le dialogue des options d'import et le sélecteur des journaux sur la palette du tableau de bord. Garder les actions du dialogue accessibles sur mobile.
 - [x] Retirer l'ouverture automatique du guide et les confirmations flottantes après l'import ou l'enregistrement des réglages. Garder le guide accessible à la demande.
 - [x] Étendre le thème aux pages Confidentialité, 404 et communauté Discord.
@@ -35,6 +38,7 @@ Objectif du fork. Conserver les réglages d'import, les statistiques et les vues
 - [x] Afficher un inventaire des catégories du ZIP dans le tableau de bord, avec le nombre de fichiers et des états distincts pour les dossiers vides et absents.
 - [ ] Détecter toutes les catégories présentes dans le ZIP et signaler les sections indisponibles dans les réglages et les résultats. Étendre la validation aux exports partiels sans `Account/user.json` lorsque d'autres sections sont exploitables.
 - [ ] Utiliser les vues actuelles pour les données compatibles, notamment le compte et les serveurs. Ajouter une vue par catégorie pour consulter les données supplémentaires de `Account`, `Servers`, `Activity`, `Activities` et `Ads`, avec accès aux champs qui n'ont pas encore de vue dédiée. Détecter `Support_Tickets` et afficher un état vide pour l'exemple.
+- [x] Ouvrir à la demande les fichiers JSON et texte de `Activities`, `Ads` et `Support_Tickets`, avec une limite par fichier et sans inclure le contenu dans les exports du tableau de bord.
 - [ ] Lire les événements JSONL de `modeling`, `reporting` et `tns` par lots pour les rendre consultables. Conserver les statistiques historiques d'`analytics` et calculer des statistiques pour les autres sources après avoir vérifié la signification de leurs événements.
 - [x] Afficher à la demande un aperçu des premiers événements de `modeling`, `reporting` et `tns` dans le tableau de bord, avec les détails JSON consultables sur place.
 - [ ] Vérifier l'import avec des archives de test anonymisées qui reproduisent un export ancien et l'export partiel sans Messages. Vérifier les choix d'import, les résultats historiques et l'accès aux nouvelles catégories. Tester aussi l'affichage des catégories absentes ou vides.
