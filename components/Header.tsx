@@ -4,9 +4,11 @@ import { Dialog, Transition, Listbox, DialogBackdrop } from "@headlessui/react";
 import Image from "next/image";
 
 import Link from "next/link";
+import { useRouter } from "next/router";
 import { IconCheck, IconPackage, IconSelector, IconSettings } from "@tabler/icons-react";
 
 export default function Header() {
+  const { basePath } = useRouter();
   const [help, setHelp] = useState(false);
   const [settings, setSettings] = useState(false);
   const [info, setInfo] = useState(false);
@@ -184,14 +186,14 @@ export default function Header() {
               </div>
               <p className="text-white text-lg py-2 px-8">
                 If you need help, kindly join our
-                <a
-                  href={process.env.NEXT_PUBLIC_DOMAIN + "/discord"}
+                <Link
+                  href="/discord"
                   className="hover:transition-all duration-200 text-blue-400 hover:text-blue-600 font-bold mx-1"
                   target="_blank"
                   rel="noreferrer"
                 >
                   Discord Server
-                </a>
+                </Link>
               </p>
               <div className="overflow-y-auto h-[560px] ">
                 <div className="py-6 px-8">
@@ -200,8 +202,8 @@ export default function Header() {
                   </h3>
                   <Image
                     unoptimized={true}
-                    src={process.env.NEXT_PUBLIC_DOMAIN + "/help/1.png"}
-                    alt="1"
+                    src={`${basePath}/help/1.png`}
+                    alt="User Settings gear in Discord"
                     width={500}
                     height={300}
                     style={{
@@ -213,8 +215,8 @@ export default function Header() {
                   </h3>
                   <Image
                     unoptimized={true}
-                    src={process.env.NEXT_PUBLIC_DOMAIN + "/help/2.png"}
-                    alt="2"
+                    src={`${basePath}/help/2.png`}
+                    alt="Data & Privacy in Discord settings"
                     width={500}
                     height={300}
                     style={{
@@ -227,8 +229,8 @@ export default function Header() {
                   </h3>
                   <Image
                     unoptimized={true}
-                    src={process.env.NEXT_PUBLIC_DOMAIN + "/help/3.png"}
-                    alt="3"
+                    src={`${basePath}/help/3.png`}
+                    alt="Request Data button"
                     width={500}
                     height={300}
                     style={{
@@ -236,12 +238,12 @@ export default function Header() {
                       height: "auto"
                     }} />
                   <h3 className="text-xl font-medium text-white mb-2 mt-4">
-                    4- Check all checkboxes and click on &quot;Request My Data&quot;.
+                    4- Include Account, select any other categories you want, then submit the request.
                   </h3>
                   <Image
                     unoptimized={true}
-                    src={process.env.NEXT_PUBLIC_DOMAIN + "/help/4.png"}
-                    alt="4"
+                    src={`${basePath}/help/4.png`}
+                    alt="Data categories in the request dialog"
                     width={500}
                     height={300}
                     style={{
@@ -249,15 +251,12 @@ export default function Header() {
                       height: "auto"
                     }} />
                   <h3 className="text-xl font-medium text-white mb-2 mt-4">
-                    5- Keep checking your email and download your data once
-                    reached. The data will be sent to the email associated
-                    with your Discord account and usually takes up to 24 hours
-                    to reach.
+                    5- Download the ZIP using the link in the email Discord sends you.
                   </h3>
                   <Image
                     unoptimized={true}
-                    src={process.env.NEXT_PUBLIC_DOMAIN + "/help/5.png"}
-                    alt="5"
+                    src={`${basePath}/help/5.png`}
+                    alt="Discord data export email"
                     width={500}
                     height={30}
                     style={{
@@ -266,44 +265,41 @@ export default function Header() {
                     }} />{" "}
                   <Image
                     unoptimized={true}
-                    alt="6"
+                    alt="Download link in the Discord data export email"
                     width={500}
                     height={300}
-                    src={process.env.NEXT_PUBLIC_DOMAIN + "/help/6.png"}
+                    src={`${basePath}/help/6.png`}
                     style={{
                       maxWidth: "100%",
                       height: "auto"
                     }} />
                   <h3 className="text-xl font-medium text-white mb-2 mt-4">
-                    5- Upload the downloaded package by dragging or clicking
-                    on the box.
+                    6- Drop the ZIP into the import area or use Choose a file.
                   </h3>
-                  <video controls>
+                  <video controls preload="none" className="max-w-full">
                     <source
-                      src={process.env.NEXT_PUBLIC_DOMAIN + "/help/1.mp4"}
-                      type="video/webm"
+                      src={`${basePath}/help/1.mp4`}
+                      type="video/mp4"
                     />
                     Your browser does not support embedded videos
                   </video>{" "}
                   <h3 className="text-xl font-medium text-white mb-2 mt-4">
-                    You could cancel by pressing on the box while its
-                    uploading.
+                    Use Cancel import while the file is loading.
                   </h3>
-                  <video controls>
+                  <video controls preload="none" className="max-w-full">
                     <source
-                      src={process.env.NEXT_PUBLIC_DOMAIN + "/help/2.mp4"}
-                      type="video/webm"
+                      src={`${basePath}/help/2.mp4`}
+                      type="video/mp4"
                     />
                     Your browser does not support embedded videos.
                   </video>
                   <h3 className="text-xl font-medium text-white mb-2 mt-4">
-                    You could press &quot;More Options&quot; to customize what
-                    data you want to display
+                    Use More options to choose what data to display.
                   </h3>
-                  <video controls>
+                  <video controls preload="none" className="max-w-full">
                     <source
-                      src={process.env.NEXT_PUBLIC_DOMAIN + "/help/3.mp4"}
-                      type="video/webm"
+                      src={`${basePath}/help/3.mp4`}
+                      type="video/mp4"
                     />
                     Your browser does not support embedded videos
                   </video>
