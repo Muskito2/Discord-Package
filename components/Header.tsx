@@ -4,7 +4,7 @@ import { Dialog, Transition, Listbox, DialogBackdrop } from "@headlessui/react";
 import Image from "next/image";
 
 import Link from "next/link";
-import { IconCheck, IconPackage, IconSelector } from "@tabler/icons-react";
+import { IconCheck, IconPackage, IconSelector, IconSettings } from "@tabler/icons-react";
 
 export default function Header() {
   const [help, setHelp] = useState(false);
@@ -737,16 +737,21 @@ export default function Header() {
       </Dialog>
     </Transition>
     <header className="home-header">
-      <div className="home-container flex flex-wrap items-center justify-between gap-3 py-4">
+      <div className="home-container flex flex-wrap items-center justify-between gap-x-6 gap-y-3 py-3 sm:py-4">
         <Link href="/" className="home-brand">
           <span className="home-mark"><IconPackage size={21} aria-hidden="true" /></span>
           Discord Package
         </Link>
-        <nav aria-label="Explorer controls" className="flex flex-wrap gap-1">
-          <button type="button" className="home-nav-action" onClick={() => setHelp(true)}>Help</button>
-          <button type="button" className="home-nav-action" onClick={() => setTutorial(true)}>Tutorials</button>
-          <button type="button" className="home-nav-action" onClick={() => setInfo(true)}>About</button>
-          <button type="button" className="home-nav-action" onClick={() => setSettings(true)}>Settings</button>
+        <nav aria-label="Explorer controls" className="home-header-nav flex flex-wrap items-center gap-2">
+          <div className="home-header-links flex flex-wrap gap-0.5">
+            <button type="button" className="home-nav-action" onClick={() => setHelp(true)}>Help</button>
+            <button type="button" className="home-nav-action" onClick={() => setTutorial(true)}>Tutorials</button>
+            <button type="button" className="home-nav-action" onClick={() => setInfo(true)}>About</button>
+          </div>
+          <button type="button" className="dashboard-action home-header-settings" onClick={() => setSettings(true)}>
+            <IconSettings size={18} aria-hidden="true" />
+            Settings
+          </button>
         </nav>
       </div>
     </header>

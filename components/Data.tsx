@@ -1235,7 +1235,7 @@ export default function Data({ data, demo, loading, percent, activityFiles }: an
         draggable
       />
       <div
-        className="dashboard-card dashboard-section flex flex-wrap items-center gap-2"
+        className="dashboard-card dashboard-section dashboard-toolbar flex flex-wrap items-center gap-2"
         id="walkthrough-1"
       >
         <Tippy

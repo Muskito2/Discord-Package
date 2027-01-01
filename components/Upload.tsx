@@ -6,7 +6,7 @@ import React from "react";
 import Utils from "./utils";
 import { countArchiveFiles } from "./data/ArchiveContents";
 import { Unzip, AsyncUnzipInflate, type UnzipFile } from "fflate";
-import { Transition, Dialog, DialogBackdrop } from "@headlessui/react";
+import { Transition, Dialog, DialogBackdrop, DialogPanel, Switch } from "@headlessui/react";
 import { ReactElement } from "react";
 import Features from "./json/features.json";
 import EventsJSON from "./json/events.json";
@@ -27,7 +27,7 @@ import { useAtom } from "jotai";
 import dynamic from "next/dynamic";
 import { Suspense } from "react";
 import Link from "next/link";
-import { IconArrowRight, IconLoader2, IconShieldCheck, IconUpload } from "@tabler/icons-react";
+import { IconChevronDown, IconLoader2, IconShieldCheck, IconUpload, IconX } from "@tabler/icons-react";
 import Loading from "./Loading";
 
 interface IObjectKeys {
@@ -49,6 +49,32 @@ const DynamicComponent = dynamic(() => import("./Data"), {
   ssr: false,
   loading: () => <SnackbarProvider><Loading skeleton={true} /></SnackbarProvider>,
 });
+
+const featureGroups = Utils.classifyOBJ(Features) as Record<string, string | Record<string, string>>;
+const importGroups = [
+  ["user", "Account"],
+  ["settings", "Preferences"],
+  ["connections", "Connections"],
+  ["payments", "Payments"],
+  ["messages", "Messages"],
+  ["guilds", "Servers"],
+  ["bots", "Bots"],
+  ["other", "Other data"],
+] as const;
+const statisticEntries = Object.entries(EventsJSON.events);
+
+function ImportOptionSwitch({ label, checked, onChange }: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <Switch checked={checked} onChange={onChange} className="import-option-row">
+      <span>{label}</span>
+      <span className="import-option-switch" aria-hidden="true" />
+    </Switch>
+  );
+}
 
 export default function Upload(): ReactElement<any> {
   const [dragging, setDragging] = React.useState(false);
@@ -2049,6 +2075,7 @@ export default function Upload(): ReactElement<any> {
     }
   };
 
+  const allStatisticsSelected = selectedFeatures.statistics?.length === statisticEntries.length;
   const importProgress = archiveReadPercent ?? (percent > 0 ? percent : undefined);
 
 
@@ -2087,507 +2114,242 @@ export default function Upload(): ReactElement<any> {
           className="fixed z-[999999] inset-0 overflow-y-auto"
         >
           <div className="flex min-h-dvh items-center justify-center p-3 sm:p-5">
-            <DialogBackdrop className="fixed inset-0  bg-black/30" />
-            <div className="relative w-full max-w-4xl">
-              <div className="dashboard-card relative flex max-h-[calc(100dvh-1.5rem)] flex-col overflow-hidden p-0! sm:max-h-[calc(100dvh-2.5rem)]">
-                <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--dashboard-border)] px-4 py-3 sm:px-6">
-                  <h3
-                    className="dashboard-heading"
-                    style={{
-                      fontFamily:
-                        "Ginto,system-ui,-apple-system,BlinkMacSystemFont,Helvetica Neue,Helvetica,Arial,sans-serif",
-                    }}
-                  >
-                    Customize Options
-                    {oldSelected || saveToDevice ? (
-                      <span
-                        onClick={() => {
-                          setOldSelected(null);
-                          setShowLargeModal(false);
-                          setSelectedFeatures(defaultOptions);
-                          localStorage.removeItem("defaultOptions");
-                        }}
-                        className="cursor-pointer text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-800 dark:text-gray-200 text-sm font-sans ml-2 font-bold"
-                      >
-                        Reset to default
-                      </span>
-                    ) : (
-                      ""
-                    )}
-                  </h3>
+            <DialogBackdrop className="fixed inset-0 bg-black/55 backdrop-blur-xs" />
+            <DialogPanel className="import-options-panel relative flex max-h-[calc(100dvh-1.5rem)] w-full max-w-xl flex-col overflow-hidden sm:max-h-[calc(100dvh-2.5rem)]">
+              <header className="flex shrink-0 items-center gap-2 px-4 py-3 sm:px-5">
+                <h2 className="text-xl font-semibold tracking-tight">Import options</h2>
+                <div className="ml-auto flex items-center gap-1">
+                  {(oldSelected || saveToDevice) && (
+                    <button
+                      type="button"
+                      className="home-nav-action"
+                      onClick={() => {
+                        setOldSelected(null);
+                        setShowLargeModal(false);
+                        setSelectedFeatures(defaultOptions);
+                        localStorage.removeItem("defaultOptions");
+                      }}
+                    >
+                      Reset to default
+                    </button>
+                  )}
                   <button
-                    onClick={() => {
-                      setSelectedFeatures(
-                        oldSelected ? oldSelected : defaultOptions
-                      );
-                      setShowLargeModal(false);
-                    }}
                     type="button"
                     aria-label="Close import options"
-                    className="home-nav-action ml-auto inline-flex items-center"
+                    className="home-nav-action"
+                    onClick={() => {
+                      setSelectedFeatures(oldSelected ?? defaultOptions);
+                      setShowLargeModal(false);
+                    }}
                   >
-                    <svg
-                      className="w-5 h-5"
-                      fill="currentColor"
-                      viewBox="0 0 20 20"
-                      xmlns="http://www.w3.org/2000/svg"
-                    >
-                      <path
-                        fillRule="evenodd"
-                        d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-                        clipRule="evenodd"
-                      />
-                    </svg>
+                    <IconX size={20} aria-hidden="true" />
                   </button>
                 </div>
+              </header>
 
-                <div className="min-h-0 overflow-y-auto">
-                  <div className="space-y-5 px-4 py-4 sm:px-6">
-                    {[
-                      [
-                        "user",
-                        "settings",
-                        "connections",
-                        "payments",
-                        "messages",
-                        "guilds",
-                        "bots",
-                        "other",
-                      ].map((item, i) => {
-                        return (
-                          <div key={i}>
-                            <details className="cursor-pointer">
-                              <summary className="font-bold uppercase text-gray-800 dark:text-gray-200">
-                                {item}
+              <div className="min-h-0 space-y-3 overflow-y-auto px-4 pb-4 pt-1 sm:px-5">
+                {importGroups.map(([key, label]) => {
+                  const features = featureGroups[key];
+                  if (typeof features === "string") {
+                    return (
+                      <div key={key} className="import-option-group">
+                        <ImportOptionSwitch
+                          label={features}
+                          checked={!!selectedFeatures[key]}
+                          onChange={(checked) => setSelectedFeatures({ ...selectedFeatures, [key]: checked || null })}
+                        />
+                      </div>
+                    );
+                  }
 
-                                <svg
-                                  className="control-icon control-icon-expand"
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  height="24"
-                                  width="24"
-                                >
-                                  <path d="m12 15.375-6-6 1.4-1.4 4.6 4.6 4.6-4.6 1.4 1.4Z" />
-                                </svg>
-
-                                <svg
-                                  className="control-icon control-icon-close"
-                                  xmlns="http://www.w3.org/2000/svg"
-                                  height="24"
-                                  width="24"
-                                >
-                                  <path d="M6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5l5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6Z" />
-                                </svg>
-                              </summary>
-
-                              {typeof (Utils.classifyOBJ(Features) as any)[
-                                item
-                              ] === "string" ? (
-                                <>
-                                  {" "}
-                                  <div
-                                    className="flex items-center cursor-pointer"
-                                    key={i}
-                                  >
-                                    <input
-                                      defaultChecked={selectedFeatures[item]}
-                                      onChange={(e) => {
-                                        setSelectedFeatures({
-                                          ...selectedFeatures,
-                                          [item]: e.target.checked
-                                            ? true
-                                            : null,
-                                        });
-                                      }}
-                                      id={(Utils.classifyOBJ(Features) as any)[
-                                        item
-                                      ]
-                                        .split(" ")
-                                        .join("")
-                                        .toLowerCase()}
-                                      type="checkbox"
-                                      className="w-4 h-4 text-blue-600 bg-gray-100 rounded  border-gray-300 focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
-                                    />
-                                    <label
-                                      onClick={(e: any) => {
-                                        e.preventDefault();
-                                        e.target.previousElementSibling.click();
-                                      }}
-                                      htmlFor={(
-                                        Utils.classifyOBJ(Features) as any
-                                      )[item]
-                                        .split(" ")
-                                        .join("")
-                                        .toLowerCase()}
-                                      className="ml-4 text-sm font-medium text-gray-800 dark:text-gray-200"
-                                    >
-                                      {
-                                        (Utils.classifyOBJ(Features) as any)[
-                                        item
-                                        ]
-                                      }
-                                    </label>
-                                  </div>
-                                </>
-                              ) : (
-                                <>
-                                  {Object.values(
-                                    (Utils.classifyOBJ(Features) as any)[item]
-                                  ).map((item_: any, i: number): any => {
-                                    return (
-                                      <div
-                                        className="flex items-center cursor-pointer pb-1"
-                                        key={i}
-                                      >
-                                        <input
-                                          checked={
-                                            Object.values(
-                                              selectedFeatures[item]
-                                            )[i]
-                                              ? true
-                                              : false
-                                          }
-                                          onChange={(e) => {
-                                            const key = Object.keys(
-                                              (
-                                                Utils.classifyOBJ(
-                                                  Features
-                                                ) as any
-                                              )[item]
-                                            ).find(
-                                              (key) =>
-                                                (
-                                                  Utils.classifyOBJ(
-                                                    Features
-                                                  ) as any
-                                                )[item][key] === item_
-                                            );
-
-                                            setSelectedFeatures({
-                                              ...selectedFeatures,
-                                              [item]: {
-                                                ...selectedFeatures[item],
-                                                [key as string]: e.target
-                                                  .checked
-                                                  ? true
-                                                  : null,
-                                              },
-                                            });
-                                          }}
-                                          id={item_
-                                            .split(" ")
-                                            .join("")
-                                            .toLowerCase()}
-                                          type="checkbox"
-                                          className="w-4 h-4 text-blue-600 bg-gray-100 rounded border-gray-300 focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
-                                        />
-                                        <label
-                                          htmlFor={item_
-                                            .split(" ")
-                                            .join("")
-                                            .toLowerCase()}
-                                          className="ml-4 text-sm font-medium text-gray-800 dark:text-gray-200"
-                                        >
-                                          {item_}
-                                        </label>
-                                      </div>
-                                    );
-                                  })}
-                                </>
-                              )}
-                            </details>
-                          </div>
-                        );
-                      }),
-                    ]}
-                    <div>
-                      <details className="cursor-pointer">
-                        <summary className="font-bold uppercase text-gray-800 dark:text-gray-200">
-                          Statistics{" "}
-                          <svg
-                            className="control-icon control-icon-expand"
-                            xmlns="http://www.w3.org/2000/svg"
-                            height="24"
-                            width="24"
-                          >
-                            <path d="m12 15.375-6-6 1.4-1.4 4.6 4.6 4.6-4.6 1.4 1.4Z" />
-                          </svg>
-                          <svg
-                            className="control-icon control-icon-close"
-                            xmlns="http://www.w3.org/2000/svg"
-                            height="24"
-                            width="24"
-                          >
-                            <path d="M6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5l5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6Z" />
-                          </svg>
-                        </summary>
-                        <div className="flex flex-wrap gap-4 mt-2 mb-4 text-sm text-gray-400 font-bold">
-                          {selectedFeatures?.statistics?.length ===
-                            Object.keys(EventsJSON.events).length ? (
-                            <span
-                              onClick={() => {
-                                setSelectedFeatures({
-                                  ...selectedFeatures,
-                                  statistics: [],
-                                });
-                              }}
-                              className="cursor-pointer hover:text-gray-800 dark:text-gray-200"
-                            >
-                              unselect all
-                            </span>
-                          ) : (
-                            <span
-                              onClick={() => {
-                                setSelectedFeatures({
-                                  ...selectedFeatures,
-                                  statistics: Object.keys(EventsJSON.events),
-                                });
-                              }}
-                              className="cursor-pointer hover:text-gray-800 dark:text-gray-200"
-                            >
-                              select all
-                            </span>
-                          )}
-                          {selectedFeatures?.statistics !==
-                            EventsJSON.defaultEvents ? (
-                            <span
-                              onClick={() => {
-                                setSelectedFeatures({
-                                  ...selectedFeatures,
-                                  statistics: EventsJSON.defaultEvents,
-                                });
-                              }}
-                              className="cursor-pointer hover:text-gray-800 dark:text-gray-200"
-                            >
-                              important events
-                            </span>
-                          ) : null}
-                        </div>
-                        {Object.values(EventsJSON.events).map((item, i) => {
-                          return (
-                            <div
-                              className="flex items-center cursor-pointer pb-1"
-                              key={i}
-                            >
-                              <input
-                                checked={Utils.isCheckedStats(
-                                  selectedFeatures,
-                                  item
-                                )}
-                                onChange={(e) => {
-                                  if (e.target.checked) {
-                                    setSelectedFeatures({
-                                      ...selectedFeatures,
-                                      statistics: [
-                                        ...selectedFeatures.statistics,
-                                        Utils.findSelectedStats(item),
-                                      ],
-                                    });
-                                  } else {
-                                    setSelectedFeatures({
-                                      ...selectedFeatures,
-                                      statistics: Utils.filterStatistics(
-                                        item,
-                                        selectedFeatures
-                                      ),
-                                    });
-                                  }
-                                }}
-                                id={item.split(" ").join("").toLowerCase()}
-                                type="checkbox"
-                                className="w-4 h-4 text-blue-600 bg-gray-100 rounded border-gray-300 focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
-                              />
-                              <label
-                                onClick={(e: any) => {
-                                  e.preventDefault();
-                                  e.target.previousElementSibling.click();
-                                }}
-                                htmlFor={item.split(" ").join("").toLowerCase()}
-                                className="ml-4 text-sm font-medium text-gray-800 dark:text-gray-200"
-                              >
-                                {item}
-                              </label>
-                            </div>
-                          );
-                        })}
-                      </details>{" "}
-                    </div>
-                  </div>{" "}
-                </div>
-
-                <div className="shrink-0 border-t border-[var(--dashboard-border)] px-4 py-3 sm:px-6">
-                  <div className="flex items-center cursor-pointer mb-4">
-                    <input
-                      onChange={() => {
-                        if (saveToDevice) {
-                          setSaveToDevice(false);
-                          localStorage.setItem(
-                            "defaultOptions_enabled",
-                            "false"
-                          );
-                        } else {
-                          setSaveToDevice(true);
-                          localStorage.setItem(
-                            "defaultOptions_enabled",
-                            "true"
-                          );
-                        }
+                  return (
+                    <details key={key} className="import-option-group">
+                      <summary className="import-option-row">
+                        {label}
+                        <IconChevronDown className="import-option-chevron" size={18} aria-hidden="true" />
+                      </summary>
+                      {Object.entries(features).map(([featureKey, featureLabel]) => (
+                        <ImportOptionSwitch
+                          key={featureKey}
+                          label={featureLabel}
+                          checked={!!selectedFeatures[key]?.[featureKey]}
+                          onChange={(checked) => setSelectedFeatures({
+                            ...selectedFeatures,
+                            [key]: { ...selectedFeatures[key], [featureKey]: checked || null },
+                          })}
+                        />
+                      ))}
+                    </details>
+                  );
+                })}
+                <details className="import-option-group">
+                  <summary className="import-option-row">
+                    Statistics
+                    <IconChevronDown className="import-option-chevron" size={18} aria-hidden="true" />
+                  </summary>
+                  <div className="flex flex-wrap gap-1 px-2 py-1">
+                    <button
+                      type="button"
+                      className="home-nav-action"
+                      onClick={() => setSelectedFeatures({
+                        ...selectedFeatures,
+                        statistics: allStatisticsSelected ? [] : statisticEntries.map(([key]) => key),
+                      })}
+                    >
+                      {allStatisticsSelected ? "Unselect all" : "Select all"}
+                    </button>
+                    {selectedFeatures.statistics !== EventsJSON.defaultEvents && (
+                      <button
+                        type="button"
+                        className="home-nav-action"
+                        onClick={() => setSelectedFeatures({ ...selectedFeatures, statistics: EventsJSON.defaultEvents })}
+                      >
+                        Important events
+                      </button>
+                    )}
+                  </div>
+                  {statisticEntries.map(([key, label]) => (
+                    <ImportOptionSwitch
+                      key={key}
+                      label={label}
+                      checked={selectedFeatures.statistics?.includes(key) ?? false}
+                      onChange={(checked) => {
+                        const statistics: string[] = selectedFeatures.statistics ?? [];
+                        setSelectedFeatures({
+                          ...selectedFeatures,
+                          statistics: checked ? [...statistics, key] : statistics.filter((event) => event !== key),
+                        });
                       }}
-                      checked={saveToDevice}
-                      id={"defaultOptions_enabled"}
-                      type="checkbox"
-                      className="w-[21px] h-[21px] text-blue-600 bg-gray-100 rounded  border-gray-300 focus:ring-blue-500 dark:focus:ring-blue-600 dark:ring-offset-gray-800 focus:ring-2 dark:bg-gray-700 dark:border-gray-600"
                     />
-                    <label
-                      onClick={(e: any) => {
-                        e.preventDefault();
-                        e.target.previousElementSibling.click();
-                      }}
-                      htmlFor={"defaultOptions_enabled"}
-                      className="pl-2 text-gray-900 dark:text-white font-mono"
-                      style={{
-                        fontSize: "18px",
-                      }}
-                    >
-                      Save options to device
-                    </label>
-                  </div>
-                  <div className="flex items-center space-x-2">
-                    <button
-                      onClick={() => {
-                        if (
-                          JSON.stringify(selectedFeatures) ===
-                          JSON.stringify(defaultOptions)
-                        ) {
-                          return setShowLargeModal(false);
-                        }
-                        setOldSelected(selectedFeatures);
-                        setShowLargeModal(false);
-                        const savetodevice =
-                          localStorage.getItem("defaultOptions_enabled") ===
-                          "true";
-                        if (savetodevice) {
-                          localStorage.setItem(
-                            "defaultOptions",
-                            JSON.stringify(selectedFeatures)
-                          );
-                        }
-                      }}
-                      type="button"
-                      className="dashboard-action"
-                    >
-                      Save
-                    </button>
-                    <button
-                      onClick={() => {
-                        setSelectedFeatures(
-                          oldSelected ? oldSelected : defaultOptions
-                        );
-                        setShowLargeModal(false);
-                      }}
-                      type="button"
-                      className="dashboard-action dashboard-action-secondary"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
+                  ))}
+                </details>
               </div>
-            </div>
+
+              <footer className="shrink-0 space-y-3 border-t border-[var(--dashboard-border)] px-4 py-3 sm:px-5">
+                <div className="import-option-group">
+                  <ImportOptionSwitch
+                    label="Save options to device"
+                    checked={saveToDevice}
+                    onChange={(checked) => {
+                      setSaveToDevice(checked);
+                      localStorage.setItem("defaultOptions_enabled", String(checked));
+                    }}
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    className="dashboard-action dashboard-action-secondary"
+                    onClick={() => {
+                      setSelectedFeatures(oldSelected ?? defaultOptions);
+                      setShowLargeModal(false);
+                    }}
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    className="dashboard-action"
+                    onClick={() => {
+                      setShowLargeModal(false);
+                      if (JSON.stringify(selectedFeatures) === JSON.stringify(defaultOptions)) return;
+                      setOldSelected(selectedFeatures);
+                      if (localStorage.getItem("defaultOptions_enabled") === "true") {
+                        localStorage.setItem("defaultOptions", JSON.stringify(selectedFeatures));
+                      }
+                    }}
+                  >
+                    Save
+                  </button>
+                </div>
+              </footer>
+            </DialogPanel>
           </div>
         </Dialog>
       </Transition>
-      <main className="home-container flex flex-1 flex-col justify-center py-6 sm:py-16">
-        <div className="grid items-center gap-5 sm:gap-8 lg:grid-cols-2 lg:gap-12">
-          <section className="home-intro">
-            <h1 className="home-title">Explore your Discord data</h1>
-            <p className="home-description">
-              See your profile, servers, connections and activity from your Discord data export.
-            </p>
-            <Link href="/demo" className="dashboard-action dashboard-action-secondary home-demo">
-              View a demo <IconArrowRight size={18} aria-hidden="true" />
-            </Link>
-          </section>
+      <main className="home-container flex max-w-xl flex-1 flex-col justify-center py-6 sm:py-12">
+        <section
+          id="file"
+          className="dashboard-card home-import"
+          aria-labelledby="import-title"
+          onDragOver={(event) => {
+            event.preventDefault();
+            if (!loading) setDragging(true);
+          }}
+          onDragLeave={(event) => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+              setDragging(false);
+            }
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            onUpload(event.dataTransfer.files);
+          }}
+        >
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+            <h1 id="import-title" className="dashboard-heading">Import Discord data</h1>
+            <button type="button" className="home-nav-action" onClick={() => setShowLargeModal(true)} disabled={!!loading}>
+              More options
+            </button>
+          </div>
 
-          <section
-            id="file"
-            className="dashboard-card home-import"
-            aria-labelledby="import-title"
-            onDragOver={(event) => {
-              event.preventDefault();
-              if (!loading) setDragging(true);
-            }}
-            onDragLeave={(event) => {
-              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-                setDragging(false);
-              }
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              onUpload(event.dataTransfer.files);
-            }}
-          >
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-              <h2 id="import-title" className="dashboard-heading">Import your export</h2>
-              <button type="button" className="home-nav-action" onClick={() => setShowLargeModal(true)} disabled={!!loading}>
-                More options
-              </button>
-            </div>
-
-            {loading ? (
-              <div className="home-dropzone">
-                <IconLoader2 size={28} className="animate-spin" aria-hidden="true" />
-                <div role="status">
-                  <p className="font-semibold">{typeof loading === "string" ? loading.split("|||")[0] : "Importing…"}</p>
-                  {typeof loading === "string" && <p className="home-muted text-sm">{loading.split("|||")[1]}</p>}
-                </div>
-                <div className="grid w-full max-w-64 gap-1">
-                  <progress
-                    className="h-2 w-full accent-indigo-500"
-                    aria-label={archiveReadPercent === null ? "Import progress" : "ZIP read progress"}
-                    max={100}
-                    value={importProgress}
-                  />
-                  {importProgress !== undefined && (
-                    <span className="home-muted text-sm tabular-nums" aria-hidden="true">{importProgress}%</span>
-                  )}
-                </div>
-                {cancel ? (
-                  <div className="flex flex-wrap items-center justify-center gap-2">
-                    <span className="text-sm">Cancel this import?</span>
-                    <button type="button" className="home-nav-action" onClick={() => window.location.reload()}>Confirm</button>
-                    <button type="button" className="home-nav-action" onClick={() => setCancel(false)}>Keep importing</button>
-                  </div>
-                ) : (
-                  <button type="button" className="home-nav-action" onClick={() => setCancel(true)}>Cancel import</button>
+          {loading ? (
+            <div className="home-dropzone">
+              <IconLoader2 size={28} className="animate-spin" aria-hidden="true" />
+              <div role="status">
+                <p className="font-semibold">{typeof loading === "string" ? loading.split("|||")[0] : "Importing…"}</p>
+                {typeof loading === "string" && <p className="home-muted text-sm">{loading.split("|||")[1]}</p>}
+              </div>
+              <div className="grid w-full max-w-64 gap-1">
+                <progress
+                  className="h-2 w-full accent-indigo-500"
+                  aria-label={archiveReadPercent === null ? "Import progress" : "ZIP read progress"}
+                  max={100}
+                  value={importProgress}
+                />
+                {importProgress !== undefined && (
+                  <span className="home-muted text-sm tabular-nums" aria-hidden="true">{importProgress}%</span>
                 )}
               </div>
-            ) : (
-              <label id="dropzone-label" htmlFor="dropzone-file" className="home-dropzone" data-dragging={dragging}>
-                <span className="home-upload-icon"><IconUpload size={26} aria-hidden="true" /></span>
-                <span className="font-semibold">{dragging ? "Drop the file here" : "Drop your ZIP here"}</span>
-                <span className="dashboard-action min-h-11 w-full max-w-64 sm:w-auto">Choose a file</span>
-                <span className="home-muted text-sm">Discord export (.zip) or saved dashboard (.json)</span>
-                <input
-                  id="dropzone-file"
-                  type="file"
-                  className="sr-only"
-                  accept=".zip,.json"
-                  aria-describedby={error ? "import-error" : undefined}
-                  onChange={(event) => {
-                    onUpload(event.currentTarget.files);
-                    event.currentTarget.value = "";
-                  }}
-                />
-              </label>
-            )}
+              {cancel ? (
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <span className="text-sm">Cancel this import?</span>
+                  <button type="button" className="home-nav-action" onClick={() => window.location.reload()}>Confirm</button>
+                  <button type="button" className="home-nav-action" onClick={() => setCancel(false)}>Keep importing</button>
+                </div>
+              ) : (
+                <button type="button" className="home-nav-action" onClick={() => setCancel(true)}>Cancel import</button>
+              )}
+            </div>
+          ) : (
+            <label id="dropzone-label" htmlFor="dropzone-file" className="home-dropzone" data-dragging={dragging}>
+              <span className="home-upload-icon"><IconUpload size={26} aria-hidden="true" /></span>
+              <span className="font-semibold">{dragging ? "Drop the file here" : "Drop your ZIP here"}</span>
+              <span className="dashboard-action min-h-11 w-full max-w-64 sm:w-auto">Choose a file</span>
+              <span className="home-muted text-sm">Discord export (.zip) or saved dashboard (.json)</span>
+              <input
+                id="dropzone-file"
+                type="file"
+                className="sr-only"
+                accept=".zip,.json"
+                aria-describedby={error ? "import-error" : undefined}
+                onChange={(event) => {
+                  onUpload(event.currentTarget.files);
+                  event.currentTarget.value = "";
+                }}
+              />
+            </label>
+          )}
 
-            {error && <p id="import-error" className="home-error mt-3 text-sm" role="alert">{error}</p>}
-            <p className="home-muted mt-4 flex items-start gap-2 text-sm">
-              <IconShieldCheck size={19} className="shrink-0" aria-hidden="true" />
-              <span>Your archive is processed in your browser. Partial ZIP exports work when Account is included.</span>
-            </p>
-          </section>
-        </div>
+          {error && <p id="import-error" className="home-error mt-3 text-sm" role="alert">{error}</p>}
+          <p className="home-muted mt-4 flex items-start gap-2 text-sm">
+            <IconShieldCheck size={19} className="shrink-0" aria-hidden="true" />
+            <span>Your archive is processed in your browser. Partial ZIP exports work when Account is included.</span>
+          </p>
+        </section>
+        <p className="mt-4 text-center text-sm">
+          <Link href="/demo" className="home-text-link">View a demo</Link>
+        </p>
         <Privacy />
       </main>
 
